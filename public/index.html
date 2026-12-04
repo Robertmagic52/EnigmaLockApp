@@ -1081,6 +1081,7 @@
     </div>
 
     <div class="g-menu" id="googleModeMenu"></div>
+    <div class="anagram-prompt-box" id="googleAnagramBox" style="display:none;"></div>
   </div>
 
   
@@ -1541,6 +1542,7 @@
     setupSideToggleZones();
 
     let branchingMode = localStorage.getItem("enigma_branching_mode") || "ouija";
+    let googleCoverActive = false;
     let notesTarget = localStorage.getItem("enigma_notes_target") || "fake";
     let appleNotesShortcut = localStorage.getItem("enigma_apple_notes_shortcut") || "Enigma Note";
     let anagramHistory = [];
@@ -1678,26 +1680,56 @@
       let tapCount = 0;
       let tapTimer = null;
       let pressTimer = null;
+      let longPressed = false;
+      let lastTouchEndTs = 0;
 
       el.addEventListener("touchstart", (e) => {
+        longPressed = false;
         pressTimer = setTimeout(() => {
+          longPressed = true;
           triggerFullReset();
         }, 500);
       }, { passive: true });
 
       el.addEventListener("touchend", (e) => {
         clearTimeout(pressTimer);
+        lastTouchEndTs = Date.now();
+        if (longPressed) return;
         tapCount++;
         if (tapCount === 1) {
           tapTimer = setTimeout(() => {
             tapCount = 0;
-          }, 350);
+            if (id === "cornerBR" && isUnlocked && !googleCoverActive && !document.body.classList.contains("in-notes")) {
+              openGoogleCoverFromHomescreen();
+            }
+          }, 280);
         } else if (tapCount === 2) {
           clearTimeout(tapTimer);
           tapCount = 0;
           triggerFullReset();
         }
       }, { passive: true });
+
+      if (id === "cornerBR") {
+        el.addEventListener("click", (e) => {
+          if (Date.now() - lastTouchEndTs < 600) return;
+          if (e.detail >= 2) {
+            clearTimeout(tapTimer);
+            tapCount = 0;
+            triggerFullReset();
+            return;
+          }
+          if (isUnlocked && !googleCoverActive && !document.body.classList.contains("in-notes")) {
+            clearTimeout(tapTimer);
+            tapTimer = setTimeout(() => {
+              tapCount = 0;
+              if (isUnlocked && !googleCoverActive && !document.body.classList.contains("in-notes")) {
+                openGoogleCoverFromHomescreen();
+              }
+            }, 240);
+          }
+        });
+      }
     }
 
     ["cornerTL", "cornerTR", "cornerBL", "cornerBR"].forEach(setupCornerTriggers);
@@ -1721,6 +1753,7 @@
       clearOuijaDots();
       currentOuijaTargetPos = null;
       stopCluePolling();
+      googleCoverActive = false;
       anagramHistory = [];
       anagramAskedLetters = [];
       currentAnagramLetter = null;
@@ -1728,6 +1761,16 @@
       if (apBox) {
         apBox.style.display = "none";
         apBox.innerHTML = "";
+      }
+      const gApBox = document.getElementById("googleAnagramBox");
+      if (gApBox) {
+        gApBox.style.display = "none";
+        gApBox.innerHTML = "";
+      }
+      const gv = document.getElementById("googleView");
+      if (gv && landingMode !== "google") {
+        gv.style.display = "none";
+        if (lockscreenWrapper) lockscreenWrapper.style.display = "block";
       }
       closeCategorySheet();
       closeSettings();
@@ -2384,19 +2427,20 @@
 
     function updateProplessAnagramUI() {
       const box = document.getElementById("anagramPromptBox");
-      if (!box) return;
-      if (!isUnlocked || !usesAnagram() || !currentCandidateWords || currentCandidateWords.length <= 1) {
+      const gBox = document.getElementById("googleAnagramBox");
+      const sessionActive = isUnlocked || landingMode === "google" || googleCoverActive;
+      if (!sessionActive || !usesAnagram() || !currentCandidateWords || currentCandidateWords.length <= 1) {
         currentAnagramLetter = null;
-        box.style.display = "none";
-        box.innerHTML = "";
+        if (box) { box.style.display = "none"; box.innerHTML = ""; }
+        if (gBox) { gBox.style.display = "none"; gBox.innerHTML = ""; }
         topCandidatesBar.classList.remove("anagram-active");
         return;
       }
       const pick = pickBestAnagramLetter(currentCandidateWords, anagramAskedLetters);
       if (!pick) {
         currentAnagramLetter = null;
-        box.style.display = "none";
-        box.innerHTML = "";
+        if (box) { box.style.display = "none"; box.innerHTML = ""; }
+        if (gBox) { gBox.style.display = "none"; gBox.innerHTML = ""; }
         topCandidatesBar.classList.remove("anagram-active");
         return;
       }
@@ -2414,8 +2458,14 @@
       if (noNext) {
         html += `<span class="anagram-lookahead no ${noNext.isWord ? "is-word" : "is-letter"}">${escapeAnagramHtml(noNext.text)}</span>`;
       }
-      box.innerHTML = html;
-      box.style.display = "flex";
+      if (box) {
+        box.innerHTML = html;
+        box.style.display = "flex";
+      }
+      if (gBox) {
+        gBox.innerHTML = html;
+        gBox.style.display = "flex";
+      }
       topCandidatesBar.classList.add("anagram-active");
     }
 
@@ -2425,6 +2475,43 @@
       currentAnagramLetter = null;
       currentCandidateWords = [...words];
       updateProplessAnagramUI();
+    }
+
+    function syncGoogleCoverViewState(words) {
+      const gv = document.getElementById("googleView");
+      if (!gv || gv.style.display === "none") return;
+      googleCurrentMatches = [...(words || [])];
+      if (typeof renderGoogleHints === "function") renderGoogleHints(googleCurrentMatches);
+      if (googleCurrentMatches.length === 1) {
+        const targetWord = googleCurrentMatches[0].toLowerCase();
+        if (typeof renderGoogleTrending === "function") {
+          renderGoogleTrending([targetWord, ...DEFAULT_TRENDING_QUERIES], null, [targetWord]);
+        }
+      } else if (googleCurrentMatches.length > 1 && usesOuija() && typeof findBestOuijaPosition === "function") {
+        const pos = findBestOuijaPosition(googleCurrentMatches);
+        googleBranchingPos = pos;
+        const letters = Array.from(new Set(googleCurrentMatches.map(w => getLetterAtPos(w, pos)).filter(Boolean))).sort();
+        const activeQueries = letters.map(l => TRENDING_LEXICON_QUERIES[l] || (l.toLowerCase() + " news today"));
+        const list = [...activeQueries];
+        DEFAULT_TRENDING_QUERIES.slice(0, 3).forEach(q => { if (!list.includes(q)) list.push(q); });
+        renderGoogleTrending(list, YEAR_CUES[pos], activeQueries);
+      } else if (typeof renderGoogleTrending === "function") {
+        renderGoogleTrending(DEFAULT_TRENDING_QUERIES);
+      }
+    }
+
+    function openGoogleCoverFromHomescreen() {
+      googleCoverActive = true;
+      const gv = document.getElementById("googleView");
+      if (gv) gv.style.display = "flex";
+      document.title = "Google";
+      syncGoogleCoverViewState(currentCandidateWords);
+      updateProplessAnagramUI();
+      if (window.Aura && window.Aura.haptic) {
+        try { Aura.haptic("impact", { style: "light" }); } catch (_) {}
+      } else if (navigator.vibrate) {
+        navigator.vibrate(15);
+      }
     }
 
     function syncOuijaAfterAnagramUpdate() {
@@ -2441,7 +2528,8 @@
     }
 
     function applyAnagramSwipe(action) {
-      if (!isUnlocked || !usesAnagram()) return;
+      const sessionActive = isUnlocked || landingMode === "google" || googleCoverActive;
+      if (!sessionActive || !usesAnagram()) return;
 
       if (action === "undo") {
         if (!anagramHistory.length) {
@@ -2454,6 +2542,7 @@
         localStorage.setItem("enigma_last_words", JSON.stringify(currentCandidateWords));
         renderTopCandidates(currentCandidateWords);
         syncOuijaAfterAnagramUpdate();
+        syncGoogleCoverViewState(currentCandidateWords);
         try {
           const notesIframe = document.getElementById("notesIframe");
           if (notesIframe && notesIframe.contentWindow && notesIframe.contentWindow.updatePeekContent) {
@@ -2490,6 +2579,7 @@
       localStorage.setItem("enigma_last_words", JSON.stringify(nextWords));
       renderTopCandidates(nextWords);
       syncOuijaAfterAnagramUpdate();
+      syncGoogleCoverViewState(nextWords);
 
       try {
         const notesIframe = document.getElementById("notesIframe");
@@ -2509,7 +2599,7 @@
       if (nextWords.length === 1) {
         const finalWord = nextWords[0];
         setTimeout(() => {
-          if (isUnlocked && usesAnagram() && currentCandidateWords.length === 1 && currentCandidateWords[0] === finalWord) {
+          if ((isUnlocked || landingMode === "google" || googleCoverActive) && usesAnagram() && currentCandidateWords.length === 1 && currentCandidateWords[0] === finalWord) {
             launchSelectedReveal(finalWord);
           }
         }, 180);
@@ -2517,41 +2607,47 @@
     }
 
     (function setupAnagramSwipeGestures() {
-      const hs = document.getElementById("homescreenView");
-      if (!hs) return;
-      let sx = 0, sy = 0, st = 0, tracking = false;
+      function attachAnagramSwipeTarget(el) {
+        if (!el) return;
+        let sx = 0, sy = 0, st = 0, tracking = false;
 
-      hs.addEventListener("touchstart", (e) => {
-        if (!isUnlocked || !usesAnagram()) return;
-        if (document.body.classList.contains("in-notes")) return;
-        if (settingsModal && settingsModal.classList.contains("show")) return;
-        if (!e.touches || e.touches.length !== 1) { tracking = false; return; }
-        sx = e.touches[0].clientX;
-        sy = e.touches[0].clientY;
-        st = Date.now();
-        tracking = true;
-      }, { passive: true });
+        el.addEventListener("touchstart", (e) => {
+          if (!(isUnlocked || landingMode === "google" || googleCoverActive) || !usesAnagram()) return;
+          if (document.body.classList.contains("in-notes")) return;
+          if (settingsModal && settingsModal.classList.contains("show")) return;
+          const menu = document.getElementById("googleModeMenu");
+          if (menu && menu.style.display === "block") return;
+          if (!e.touches || e.touches.length !== 1) { tracking = false; return; }
+          sx = e.touches[0].clientX;
+          sy = e.touches[0].clientY;
+          st = Date.now();
+          tracking = true;
+        }, { passive: true });
 
-      hs.addEventListener("touchend", (e) => {
-        if (!tracking) return;
-        tracking = false;
-        if (!isUnlocked || !usesAnagram()) return;
-        if (document.body.classList.contains("in-notes")) return;
-        if (settingsModal && settingsModal.classList.contains("show")) return;
-        if (Date.now() - st > 900) return;
-        const t = e.changedTouches && e.changedTouches[0];
-        if (!t) return;
-        const dx = t.clientX - sx;
-        const dy = t.clientY - sy;
-        const absX = Math.abs(dx);
-        const absY = Math.abs(dy);
-        if (Math.max(absX, absY) < 38) return;
-        if (absX > absY) {
-          applyAnagramSwipe(dx > 0 ? "yes" : "no");
-        } else if (dy > 0) {
-          applyAnagramSwipe("undo");
-        }
-      }, { passive: true });
+        el.addEventListener("touchend", (e) => {
+          if (!tracking) return;
+          tracking = false;
+          if (!(isUnlocked || landingMode === "google" || googleCoverActive) || !usesAnagram()) return;
+          if (document.body.classList.contains("in-notes")) return;
+          if (settingsModal && settingsModal.classList.contains("show")) return;
+          if (Date.now() - st > 900) return;
+          const t = e.changedTouches && e.changedTouches[0];
+          if (!t) return;
+          const dx = t.clientX - sx;
+          const dy = t.clientY - sy;
+          const absX = Math.abs(dx);
+          const absY = Math.abs(dy);
+          if (Math.max(absX, absY) < 38) return;
+          if (absX > absY) {
+            applyAnagramSwipe(dx > 0 ? "yes" : "no");
+          } else if (dy > 0) {
+            applyAnagramSwipe("undo");
+          }
+        }, { passive: true });
+      }
+
+      attachAnagramSwipeTarget(document.getElementById("homescreenView"));
+      attachAnagramSwipeTarget(document.getElementById("googleView"));
     })();
 
     function handleAppSlotClick(slotNum) {
@@ -2661,6 +2757,7 @@
       clearOuijaDots();
       currentOuijaTargetPos = null;
       stopCluePolling();
+      googleCoverActive = false;
       anagramHistory = [];
       anagramAskedLetters = [];
       currentAnagramLetter = null;
@@ -2668,6 +2765,16 @@
       if (apBox) {
         apBox.style.display = "none";
         apBox.innerHTML = "";
+      }
+      const gApBox = document.getElementById("googleAnagramBox");
+      if (gApBox) {
+        gApBox.style.display = "none";
+        gApBox.innerHTML = "";
+      }
+      const gv = document.getElementById("googleView");
+      if (gv && landingMode !== "google") {
+        gv.style.display = "none";
+        if (lockscreenWrapper) lockscreenWrapper.style.display = "block";
       }
 
       // Covert performer haptic lock buzz: subtle Taptic Engine tap in Aura
@@ -3322,16 +3429,23 @@
     function process4DigitCode(code4) {
       const db = window.ENIGMA_DATA ? window.ENIGMA_DATA.database : {};
       const code6 = code4[0] + code4[1] + code4[2] + "00" + code4[3];
-      const matches = db[activeCategory + ":" + code6] || db["all:" + code6] || [];
+      let matches = db[activeCategory + ":" + code6] || db["all:" + code6] || [];
+      if (matches.length === 0 && typeof matchDynamicPasscode === "function") {
+        matches = matchDynamicPasscode(code6, activeCategory);
+      }
       if (matches.length === 0) {
         const i = gInput();
         if (i) { i.classList.add("shake"); setTimeout(() => i.classList.remove("shake"), 320); }
         return;
       }
       googleCurrentMatches = [...matches];
+      currentCandidateWords = [...matches];
+      localStorage.setItem("enigma_last_words", JSON.stringify(matches));
       googleBranchingPos = null;
       renderGoogleHints(matches);
       if (matches.length === 1) {
+        const gApBox = document.getElementById("googleAnagramBox");
+        if (gApBox) { gApBox.style.display = "none"; gApBox.innerHTML = ""; }
         const targetWord = matches[0].toLowerCase();
         // Only bold the single word actually being used; filler rows remain unbolded
         renderGoogleTrending([targetWord, ...DEFAULT_TRENDING_QUERIES], null, [targetWord]);
@@ -3340,18 +3454,28 @@
         if (window.Aura && window.Aura.haptic) {
           try { Aura.haptic('selection'); } catch (_) {}
         }
-        // No auto-redirect; target word waits at the top of suggestions for performer to look up!
+        if (usesAnagram()) {
+          setTimeout(() => launchSelectedReveal(matches[0]), 180);
+        }
         return;
       } else {
-        const pos = findBestOuijaPosition(matches);
-        googleBranchingPos = pos;
-        const letters = Array.from(new Set(matches.map(w => getLetterAtPos(w, pos)).filter(Boolean))).sort();
-        // The active queries corresponding to the actual matching letters (e.g. 'G' and 'P')
-        const activeQueries = letters.map(l => TRENDING_LEXICON_QUERIES[l] || (l.toLowerCase() + " news today"));
-        const list = [...activeQueries];
-        DEFAULT_TRENDING_QUERIES.slice(0, 3).forEach(q => { if (!list.includes(q)) list.push(q); });
-        // Pass activeQueries so ONLY the actual branching queries get their very first letter bolded!
-        renderGoogleTrending(list, YEAR_CUES[pos], activeQueries);
+        if (usesOuija()) {
+          const pos = findBestOuijaPosition(matches);
+          googleBranchingPos = pos;
+          const letters = Array.from(new Set(matches.map(w => getLetterAtPos(w, pos)).filter(Boolean))).sort();
+          const activeQueries = letters.map(l => TRENDING_LEXICON_QUERIES[l] || (l.toLowerCase() + " news today"));
+          const list = [...activeQueries];
+          DEFAULT_TRENDING_QUERIES.slice(0, 3).forEach(q => { if (!list.includes(q)) list.push(q); });
+          renderGoogleTrending(list, YEAR_CUES[pos], activeQueries);
+        } else {
+          renderGoogleTrending(DEFAULT_TRENDING_QUERIES);
+        }
+        if (usesAnagram()) {
+          startProplessAnagram(matches);
+        } else {
+          const gApBox = document.getElementById("googleAnagramBox");
+          if (gApBox) { gApBox.style.display = "none"; gApBox.innerHTML = ""; }
+        }
       }
       toggleGoogleHints(false);
       setGoogleNumMode(false);
@@ -3393,6 +3517,10 @@
       m.innerHTML = "";
       head("Category");
       MODE_CATEGORIES.forEach(([k, n]) => item(n, activeCategory === k, () => { activeCategory = k; localStorage.setItem("enigma_category", k); gHaptic(); }));
+      head("Narrowing");
+      item("Ouija + Letter Chips", branchingMode === "ouija", () => { setBranchingMode("ouija"); syncGoogleCoverViewState(currentCandidateWords); updateProplessAnagramUI(); });
+      item("Propless Anagram (Swipe)", branchingMode === "anagram", () => { setBranchingMode("anagram"); syncGoogleCoverViewState(currentCandidateWords); updateProplessAnagramUI(); });
+      item("Both (Ouija + Anagram)", branchingMode === "both", () => { setBranchingMode("both"); syncGoogleCoverViewState(currentCandidateWords); updateProplessAnagramUI(); });
       head("Appearance");
       item("Dark", googleTheme === "dark", () => applyGoogleTheme("dark"));
       item("Light", googleTheme === "light", () => applyGoogleTheme("light"));
