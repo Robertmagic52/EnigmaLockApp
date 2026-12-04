@@ -310,8 +310,8 @@
       flex-direction: row;
       align-items: baseline;
       justify-content: center;
-      gap: 18px;
-      flex-wrap: nowrap;
+      gap: 12px 22px;
+      flex-wrap: wrap;
       pointer-events: none;
       text-align: center;
       user-select: none;
@@ -332,19 +332,19 @@
     .anagram-lookahead {
       font-weight: 800;
       line-height: 1;
-      -webkit-text-stroke: 2.8px #000000;
+      -webkit-text-stroke: 3.5px #000000;
       paint-order: stroke fill;
-      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9), 0 0 2px #000000;
+      text-shadow: 0 3px 10px rgba(0, 0, 0, 0.9), 0 0 3px #000000;
       white-space: nowrap;
     }
 
     .anagram-lookahead.is-letter {
-      font-size: 46px;
+      font-size: 72px;
     }
 
     .anagram-lookahead.is-word {
-      font-size: 26px;
-      -webkit-text-stroke: 2px #000000;
+      font-size: 32px;
+      -webkit-text-stroke: 2.5px #000000;
     }
 
     .anagram-lookahead.yes {
