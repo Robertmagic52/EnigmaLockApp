@@ -3710,6 +3710,8 @@
     let voiceRescueRecTimer = null;
     let voiceRescueActiveRecorder = null;
 
+    const WHISPER_HALLUCINATION_RE = /^(thank you(\s+so\s+much|\s+very\s+much|\s+for\s+watching)?|thanks(\s+for\s+watching)?|you|bye|goodbye|see you|please subscribe|subscribe|subtitles by.*|amara\.org.*|mbc.*|music|applause|\.+|\s*)$/i;
+
     async function transcribeRescueBlob(blob, mimeType) {
       const st = document.getElementById("voiceRescueStatusMsg");
       try {
@@ -3726,7 +3728,8 @@
           return;
         }
         const txt = (data && data.text) ? String(data.text).trim() : "";
-        if (!txt) return;
+        const normTxt = txt.replace(/[^a-z0-9\s]/gi, "").trim();
+        if (!normTxt || WHISPER_HALLUCINATION_RE.test(normTxt)) return;
         if (st) st.textContent = "Heard: \"" + txt + "\"";
         voiceRescueBuffer = (voiceRescueBuffer + " " + txt).trim().slice(-280);
         handleDiscreetVoiceMatch(voiceRescueBuffer);
@@ -3892,7 +3895,7 @@
       }
       if (matchStart <= 0) return null;
 
-      const rescueStop = new Set(["say", "said", "word", "loud", "out", "think", "thinking", "mine", "my", "your", "you"]);
+      const rescueStop = new Set(["say", "said", "word", "loud", "out", "think", "thinking", "mine", "my", "your", "you", "thank", "thanks", "watching", "please", "subscribe", "bye", "goodbye"]);
       const candidates = [];
       for (let j = matchStart - 1; j >= Math.max(0, matchStart - 6); j--) {
         const w = tokens[j].replace(/[^a-z]/g, "");
