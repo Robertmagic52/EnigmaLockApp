@@ -797,20 +797,70 @@
     }
 
     .settings-section {
-      background: rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.09);
       border-radius: 14px;
-      padding: 18px;
-      margin-bottom: 20px;
+      padding: 14px;
+      margin-bottom: 12px;
     }
 
     .settings-section-title {
-      font-size: 14px;
-      font-weight: 600;
+      font-size: 12px;
+      font-weight: 700;
       color: #8e8e93;
       text-transform: uppercase;
-      letter-spacing: 0.5px;
-      margin-bottom: 12px;
+      letter-spacing: 0.6px;
+      margin-bottom: 10px;
     }
+
+    .settings-sub {
+      font-size: 12.5px;
+      color: #8e8e93;
+      line-height: 1.4;
+      margin-bottom: 8px;
+    }
+
+    .settings-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .settings-input {
+      flex: 1;
+      min-width: 140px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 13.5px;
+    }
+
+    .settings-acc {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 11px 14px;
+      margin-bottom: 10px;
+    }
+
+    .settings-acc summary {
+      font-size: 13px;
+      font-weight: 600;
+      color: #d1d1d6;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .settings-acc summary::-webkit-details-marker { display: none; }
+    .settings-acc summary::after { content: "›"; font-size: 17px; color: #8e8e93; transition: transform 0.18s ease; }
+    .settings-acc[open] summary::after { transform: rotate(90deg); }
+    .settings-acc-body { margin-top: 10px; font-size: 12.5px; line-height: 1.5; color: #aeaeb2; }
 
     .guide-box {
       font-size: 13.5px;
@@ -1203,206 +1253,126 @@
        LAYER 3: SECRET SETTINGS MODAL
        ======================================================== -->
   <div class="settings-modal" id="settingsModal">
-    <div class="settings-header">
+    <div class="settings-header" style="margin-bottom:14px;">
       <div class="settings-title">Enigma Settings</div>
       <button class="settings-done-btn" onclick="closeSettings()">Done</button>
     </div>
 
-    <!-- App Landing Mode Section (Spectator Google vs Performer Lockscreen) -->
+    <!-- 1. Landing & Word Narrowing -->
     <div class="settings-section">
-      <div class="settings-section-title">App Landing Mode</div>
-      <p style="font-size: 13px; color: #8e8e93; line-height: 1.4; margin-bottom: 10px;">
-        Choose which screen opens automatically when the site / App Clip loads:
-      </p>
-      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+      <div class="settings-section-title">Landing &amp; Narrowing</div>
+      <div class="settings-sub">Landing screen (Google: tap pill &rarr; <strong>2769</strong> for Settings)</div>
+      <div class="settings-row" style="margin-bottom:12px;">
         <button class="cat-pill-btn" id="modeBtnGoogle" onclick="setLandingMode('google')">Google (App Clip)</button>
         <button class="cat-pill-btn" id="modeBtnLockscreen" onclick="setLandingMode('lockscreen')">Lock Screen (Enigma)</button>
       </div>
-      <div style="margin-top: 8px; font-size: 12px; color: #636366; line-height: 1.4;">
-        &bull; In Google mode, tap the <strong>google.com</strong> pill and type <strong>2769</strong> to open Settings anytime.
+      <div class="settings-sub">After code input (or <strong>Hold 0</strong> on Lock Screen to cycle):</div>
+      <div class="settings-row">
+        <button class="cat-pill-btn" id="branchModeBtnOuija" onclick="setBranchingMode('ouija')">Ouija</button>
+        <button class="cat-pill-btn" id="branchModeBtnAnagram" onclick="setBranchingMode('anagram')">Anagram (Swipe)</button>
+        <button class="cat-pill-btn" id="branchModeBtnBoth" onclick="setBranchingMode('both')">Both</button>
       </div>
     </div>
 
-    <!-- Quick Reference Guide for Performance -->
+    <!-- 2. Reveal & Notes Target -->
     <div class="settings-section">
-      <div class="settings-section-title">Enigma Performance Guide</div>
-      <div class="guide-box">
-        <div class="guide-step">
-          <strong>1. 6-Digit Code Formula:</strong><br>
-          &bull; <strong>Digit 1</strong>: Length of word (3–9, 0=10, 1=11+)<br>
-          &bull; <strong>Digits 2–5</strong>: Vowel positions in order (1–9); use <code>0</code> placeholders for any vowels you didn't get<br>
-          &bull; <strong>Digit 6</strong>: First letter capital shape:<br>
-          &nbsp;&nbsp;&bull; <code>1</code> = Straight lines only (A, E, F, H, I, K, L, M, N, T, V, W, X, Y, Z)<br>
-          &nbsp;&nbsp;&bull; <code>2</code> = Straight + Curves (B, D, G, J, P, R, U)<br>
-          &nbsp;&nbsp;&bull; <code>3</code> = Curves only (C, O, Q, S)<br>
-          &nbsp;&nbsp;&bull; <code>0</code> = Skip shape (matches all words of that length &amp; vowels)
-        </div>
-        <div class="guide-step">
-          <strong>2. Performance Examples:</strong><br>
-          &bull; <strong>TANGERINE</strong>: <code>9 2 5 7 9 1</code> (or <code>9 2 5 7 0 1</code> / <code>9 2 5 0 0 1</code>)<br>
-          &bull; <strong>SPOON</strong>: <code>5 3 4 0 0 3</code> (5 letters, vowels at 3 &amp; 4, S is curved)<br>
-          &bull; <strong>LIGHTER</strong>: <code>7 2 6 0 0 1</code> (7 letters, vowels at 2 &amp; 6, L is straight)<br>
-          &bull; <strong>GLASS</strong>: <code>5 3 0 0 0 2</code> (5 letters, vowel at 3, G is mixed)
-        </div>
-        <div class="guide-step">
-          <strong>3. Secret Controls:</strong><br>
-          &bull; <strong>Reset Screen</strong>: Double-tap or long-press ANY of the 4 corners at any time.<br>
-          &bull; <strong>Category Sheet</strong>: Tap "Emergency" to discreetly select category.<br>
-          &bull; <strong>Homescreen Reveal</strong>: If multiple words match, phone unlocks to fake homescreen with clean white text words at top and letters at bottom. Tap letter to filter, tap word to launch Safari Google Search.
-        </div>
-        <div class="guide-step">
-          <strong>4. Lexicon Voice &amp; Ouija Dot Branching:</strong><br>
-          &bull; When multiple words match, a discreet <strong>Yellow Dot</strong> appears on one of the top 4 app icons indicating which letter to ask about:<br>
-          &nbsp;&nbsp;&bull; <strong>Icon 1 (FaceTime)</strong> &rarr; 1st letter<br>
-          &nbsp;&nbsp;&bull; <strong>Icon 2 (Calendar)</strong> &rarr; 2nd letter<br>
-          &nbsp;&nbsp;&bull; <strong>Icon 3 (Photos)</strong> &rarr; 3rd letter<br>
-          &nbsp;&nbsp;&bull; <strong>Icon 4 (Camera)</strong> &rarr; Last letter<br>
-          &bull; Have the spectator name a clue word starting with that letter (or name the object directly).<br>
-          &bull; Say: <em>"[word] interesting..."</em> (e.g. <em>"A gun, that's interesting"</em> or <em>"Gun, interesting"</em>). The phone detects the clue word, resolves the exact target word, gives a discreet haptic buzz, turns off the yellow dot, and updates Notes/Safari!
-        </div>
-      </div>
-    </div>
-
-    <!-- Lexicon Voice & Ouija Branching Mode Section -->
-    <!-- Narrowing Mode (After Code Input) -->
-    <div class="settings-section">
-      <div class="settings-section-title">Word Narrowing Mode (After Code)</div>
-      <p style="font-size: 13px; color: #8e8e93; line-height: 1.4; margin-bottom: 10px;">
-        Choose how to narrow down multiple matching words after entering the 6-digit code:
-      </p>
-      <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
-        <button class="cat-pill-btn" id="branchModeBtnOuija" onclick="setBranchingMode('ouija')">Ouija + Letter Chips</button>
-        <button class="cat-pill-btn" id="branchModeBtnAnagram" onclick="setBranchingMode('anagram')">Propless Anagram (Swipe)</button>
-        <button class="cat-pill-btn" id="branchModeBtnBoth" onclick="setBranchingMode('both')">Both (Ouija + Anagram)</button>
-      </div>
-      <div style="background: rgba(255,255,255,0.06); border-radius: 10px; padding: 10px; font-size: 12.5px; line-height: 1.6; border: 1px solid rgba(255,255,255,0.1); color: #aeaeb2;">
-        <strong style="color:#fff;">Propless Anagram Swipes &amp; Shortcut:</strong><br>
-        &bull; <strong>Hold 0</strong> on Lock Screen &rarr; cycle <strong>OUIJA</strong> / <strong>ANAGRAM</strong> / <strong>BOTH</strong> (shown under 0 + 1/2/3 haptics)<br>
-        &bull; <strong>Swipe Right</strong> &rarr; Yes &nbsp;|&nbsp; <strong>Swipe Left</strong> &rarr; No &nbsp;|&nbsp; <strong>Swipe Down</strong> &rarr; Undo<br>
-        &bull; Next look-ahead letter/word shown in <strong style="color:#30d158;">Green (Yes)</strong> and <strong style="color:#ff453a;">Red (No)</strong>
-      </div>
-    </div>
-
-    <!-- Ouija Branching & Shortcuts Input Section -->
-    <div class="settings-section">
-      <div class="settings-section-title">Ouija Branching &amp; Shortcuts Input</div>
-      <p style="font-size: 13px; color: #8e8e93; line-height: 1.4; margin-bottom: 10px;">
-        When multiple words match, Enigma displays a discreet <strong>Yellow Dot</strong> on one of the 4 bottom dock icons indicating which letter position to prompt:
-      </p>
-      
-      <div style="background: rgba(255,255,255,0.06); border-radius: 10px; padding: 10px; font-size: 12.5px; line-height: 1.6; margin-bottom: 12px; border: 1px solid rgba(255,255,255,0.1);">
-        <div>&bull; <strong>Dock 1 (Left app)</strong> &rarr; 1st letter</div>
-        <div>&bull; <strong>Dock 2</strong> &rarr; 2nd letter</div>
-        <div>&bull; <strong>Dock 3</strong> &rarr; 3rd letter</div>
-        <div>&bull; <strong>Dock 4 (Right app)</strong> &rarr; Last letter</div>
-      </div>
-
-      <div style="background: rgba(255,255,255,0.05); padding: 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); font-size: 12px; line-height: 1.5; color: #aeaeb2;">
-        <strong style="color: #fff;">Apple Shortcuts Webhook:</strong><br>
-        Send: <code>GET /api/clue?word=[Dictated Text]</code><br>
-        Enigma automatically takes the first letter, locks the word, and triggers the physical Aura Taptic buzz.
-      </div>
-      <div id="lexiconMatchStatus" style="font-size: 12.5px; margin-top: 8px; min-height: 18px;"></div>
-      <div id="lexiconLiveTranscript" style="font-size: 12px; color: #8e8e93; margin-top: 4px; min-height: 16px;"></div>
-      <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
-        <button class="cat-pill-btn" id="liveTranscriptToggleBtn" onclick="toggleLiveTranscriptPeek()">On-Screen Live Transcript: Off</button>
-      </div>
-    </div>
-
-    <!-- Unlock Destination Section -->
-    <div class="settings-section">
-      <div class="settings-section-title">Unlock Destination</div>
-      <p style="font-size: 13px; color: #8e8e93; line-height: 1.4; margin-bottom: 8px;">
-        Choose what happens when the 6-digit passcode is entered:
-      </p>
-      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-        <button class="cat-pill-btn" id="modeBtnNotes" onclick="setUnlockMode('notes')">Notes App (Hold to Peek)</button>
+      <div class="settings-section-title">Reveal &amp; Notes</div>
+      <div class="settings-row" style="margin-bottom:10px;">
+        <button class="cat-pill-btn" id="modeBtnNotes" onclick="setUnlockMode('notes')">Notes App</button>
         <button class="cat-pill-btn" id="modeBtnHomescreen" onclick="setUnlockMode('homescreen')">Fake Homescreen</button>
         <button class="cat-pill-btn" id="modeBtnSafari" onclick="setUnlockMode('safari')">Safari Search</button>
       </div>
-    </div>
-
-    <!-- Notes Reveal Target Section -->
-    <div class="settings-section">
-      <div class="settings-section-title">Notes Reveal Target</div>
-      <p style="font-size: 13px; color: #8e8e93; line-height: 1.4; margin-bottom: 8px;">
-        When Notes reveal mode is active (right-edge double-tap), choose Fake Notes or a brand-new note in real Apple Notes:
-      </p>
-      <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
-        <button class="cat-pill-btn" id="notesTargetBtnFake" onclick="setNotesTarget('fake')">Fake Notes (Hold to Peek)</button>
-        <button class="cat-pill-btn" id="notesTargetBtnApple" onclick="setNotesTarget('apple')">Real Apple Notes (Shortcut)</button>
+      <div class="settings-sub">Notes target (right-edge double-tap):</div>
+      <div class="settings-row" style="margin-bottom:10px;">
+        <button class="cat-pill-btn" id="notesTargetBtnFake" onclick="setNotesTarget('fake')">Fake Notes</button>
+        <button class="cat-pill-btn" id="notesTargetBtnApple" onclick="setNotesTarget('apple')">Real Apple Notes</button>
       </div>
-      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px;">
-        <input id="appleNotesShortcutIn" type="text" placeholder="Enigma Note" oninput="saveAppleNotesShortcut(this.value)" style="flex:1; background:rgba(255,255,255,0.08); color:#fff; border:1px solid rgba(255,255,255,0.16); border-radius:8px; padding:8px 10px; font-size:13px;">
+      <div class="settings-row">
+        <input id="appleNotesShortcutIn" class="settings-input" type="text" placeholder="Shortcut name (Enigma Note)" oninput="saveAppleNotesShortcut(this.value)">
         <button class="cat-pill-btn" onclick="launchRealAppleNotes('Watch')">Test</button>
       </div>
-      <div style="background: rgba(255,255,255,0.05); padding: 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); font-size: 12px; line-height: 1.5; color: #aeaeb2;">
-        <strong style="color:#fff;">2-Step Apple Shortcut Setup:</strong><br>
-        1. Create a Shortcut with the name above (default <code>Enigma Note</code>)<br>
-        2. Add <strong>Create Note</strong> with <strong>Shortcut Input</strong> (turn <em>Show Compose Sheet</em> off)<br>
-        3. Add <strong>Open Note</strong> (using the created <em>Note</em>)
-      </div>
     </div>
 
-    <!-- Voice Rescue (Backup Mode) Section -->
+    <!-- 3. Voice Rescue (Backup Mode) -->
     <div class="settings-section">
       <div class="settings-section-title">Voice Rescue (Backup Mode)</div>
-      <p style="font-size: 13px; color: #8e8e93; line-height: 1.4; margin-bottom: 8px;">
-        If something goes wrong, tap the <strong>Mic</strong> in Google Cover (or <strong>Swipe Up</strong>) to silently listen, ask them to say their word, then say your trigger word:
-      </p>
-      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px;">
-        <input id="voiceRescueTriggerIn" type="text" placeholder="actually" oninput="saveVoiceRescueTrigger(this.value)" style="flex:1; background:rgba(255,255,255,0.08); color:#fff; border:1px solid rgba(255,255,255,0.16); border-radius:8px; padding:8px 10px; font-size:13px;">
+      <div class="settings-sub">Tap <strong>Mic</strong> or <strong>Swipe Up</strong>, have them say the word, then say your trigger word.</div>
+      <div class="settings-row" style="margin-bottom:8px;">
+        <input id="voiceRescueTriggerIn" class="settings-input" type="text" placeholder="Trigger word (actually)" oninput="saveVoiceRescueTrigger(this.value)">
         <button class="cat-pill-btn" id="voiceRescueAutoBtn" onclick="toggleVoiceRescueAuto()">Auto-Listen: Off</button>
       </div>
-      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 8px;">
-        <input id="voiceRescueGroqKeyIn" type="password" placeholder="Groq API Key (gsk_...)" oninput="saveVoiceRescueGroqKey(this.value)" style="flex:1; background:rgba(255,255,255,0.08); color:#fff; border:1px solid rgba(255,255,255,0.16); border-radius:8px; padding:8px 10px; font-size:13px;">
+      <div class="settings-row" style="margin-bottom:6px;">
+        <input id="voiceRescueGroqKeyIn" class="settings-input" type="password" placeholder="Groq API Key (gsk_...)" oninput="saveVoiceRescueGroqKey(this.value)">
         <button class="cat-pill-btn" onclick="testVoiceRescueMic()">Test Mic</button>
       </div>
-      <div id="voiceRescueStatusMsg" style="font-size: 12px; color: #8e8e93; min-height: 16px;"></div>
+      <div id="voiceRescueStatusMsg" style="font-size:12px; color:#8e8e93; min-height:16px;"></div>
     </div>
 
-    <!-- Wallpaper Uploads (Lockscreen & Homescreen) -->
+    <!-- 4. Wallpapers -->
     <div class="settings-section">
-      <div class="settings-section-title">1. Lock Screen Wallpaper</div>
-      <p style="font-size: 13px; color: #8e8e93; line-height: 1.4; margin-bottom: 8px;">
-        Screenshot or photo for your locked passcode screen:
-      </p>
-      <div style="display: flex; flex-wrap: wrap;">
-        <label class="file-input-btn">
-          Select Lockscreen Image
+      <div class="settings-section-title">Wallpapers</div>
+      <div class="settings-row" style="margin-bottom:8px;">
+        <label class="file-input-btn" style="margin-bottom:0;">
+          Lock Screen Image
           <input type="file" accept="image/*" style="display:none;" onchange="handleImageUpload(this, 'wallpaper')">
         </label>
-        <button class="reset-btn" onclick="resetWallpaper('wallpaper')">Reset</button>
+        <button class="reset-btn" style="margin-bottom:0;" onclick="resetWallpaper('wallpaper')">Reset</button>
       </div>
       <div class="status-msg" id="lockStatus">Saved!</div>
-    </div>
-
-    <div class="settings-section">
-      <div class="settings-section-title">2. Fake Home Screen Screenshot</div>
-      <p style="font-size: 13px; color: #8e8e93; line-height: 1.4; margin-bottom: 8px;">
-        Screenshot of your real iPhone home screen (with your app icons). When unlocked to reveal multiple words, this screen appears with words at the top:
-      </p>
-      <div style="display: flex; flex-wrap: wrap;">
-        <label class="file-input-btn">
-          Select Homescreen Image
+      <div class="settings-row">
+        <label class="file-input-btn" style="margin-bottom:0;">
+          Home Screen Image
           <input type="file" accept="image/*" style="display:none;" onchange="handleImageUpload(this, 'homescreen')">
         </label>
-        <button class="reset-btn" onclick="resetWallpaper('homescreen')">Reset</button>
+        <button class="reset-btn" style="margin-bottom:0;" onclick="resetWallpaper('homescreen')">Reset</button>
       </div>
       <div class="status-msg" id="homeStatus">Saved!</div>
     </div>
 
-    <!-- 6-Digit Word Code Calculator / Crib -->
+    <!-- 5. 6-Digit Code Calculator -->
     <div class="settings-section">
       <div class="settings-section-title">6-Digit Code Calculator</div>
-      <input type="text" class="calc-input" id="calcInput" placeholder="e.g. Spoon, Lighter, Apple..." oninput="updateCalculator(this.value)">
+      <input type="text" class="calc-input" id="calcInput" placeholder="e.g. Spoon, Lighter, Tangerine..." oninput="updateCalculator(this.value)">
       <div class="calc-result" id="calcResult">Code: —</div>
     </div>
 
-    <div style="text-align: center; color: #636366; font-size: 12px; margin-top: 15px;">
-      Double-tap Emergency to select Category.<br>
-      Double-tap or long-press ANY corner of the screen to RESET at any time.
-    </div>
+    <!-- 6. Collapsible Guides & Shortcuts -->
+    <details class="settings-acc">
+      <summary>6-Digit Code &amp; Gesture Cheat Sheet</summary>
+      <div class="settings-acc-body guide-box">
+        <div class="guide-step">
+          <strong>Code Formula:</strong><br>
+          &bull; <strong>1</strong>: Length (3–9, 0=10, 1=11+)<br>
+          &bull; <strong>2–5</strong>: Vowel positions (1–9, <code>0</code> placeholders)<br>
+          &bull; <strong>6</strong>: Shape (<code>1</code> Straight, <code>2</code> Mixed, <code>3</code> Curved, <code>0</code> Any)<br>
+          &bull; <em>Tangerine</em>: <code>925791</code> &bull; <em>Lighter</em>: <code>726001</code> &bull; <em>Glass</em>: <code>530002</code>
+        </div>
+        <div class="guide-step">
+          <strong>Gestures:</strong><br>
+          &bull; <strong>Swipe</strong>: Right = Yes &bull; Left = No &bull; Down = Undo &bull; Up = Voice Rescue<br>
+          &bull; <strong>Corners</strong>: Single-tap BR (Homescreen) = Google Cover &bull; Double-tap/Hold any corner = Reset<br>
+          &bull; <strong>Emergency</strong>: Tap to pick category &bull; <strong>Hold 0</strong>: Cycle Ouija / Anagram / Both
+        </div>
+      </div>
+    </details>
+
+    <details class="settings-acc">
+      <summary>Apple Notes Shortcut &amp; Ouija Webhook</summary>
+      <div class="settings-acc-body">
+        <div style="margin-bottom:10px;">
+          <strong>Apple Notes Shortcut (2 steps):</strong><br>
+          1. <strong>Create Note</strong> with <strong>Shortcut Input</strong> (<em>Show Compose Sheet</em> off)<br>
+          2. <strong>Open Note</strong> (using the created <em>Note</em>)
+        </div>
+        <div style="margin-bottom:10px;">
+          <strong>Ouija Dock Dots:</strong> Dock 1 = 1st &bull; Dock 2 = 2nd &bull; Dock 3 = 3rd &bull; Dock 4 = Last<br>
+          <strong>Webhook:</strong> <code>GET /api/clue?word=[Dictated Text]</code>
+        </div>
+        <div id="lexiconMatchStatus" style="font-size:12px; min-height:16px;"></div>
+        <div id="lexiconLiveTranscript" style="font-size:12px; color:#8e8e93; min-height:14px;"></div>
+        <button class="cat-pill-btn" id="liveTranscriptToggleBtn" onclick="toggleLiveTranscriptPeek()" style="margin-top:6px;">On-Screen Live Transcript: Off</button>
+      </div>
+    </details>
   </div>
 
   <!-- IndexedDB Helper & Enigma Data -->
