@@ -1295,11 +1295,15 @@
 
     <!-- 3. Voice Rescue (Backup Mode) -->
     <div class="settings-section">
-      <div class="settings-section-title">Voice Rescue (Backup Mode)</div>
-      <div class="settings-sub">Tap <strong>Mic</strong> or <strong>Swipe Up</strong>, have them say the word, then say your trigger word.</div>
+      <div class="settings-section-title">Voice Input &amp; Rescue</div>
+      <div class="settings-sub">Say <strong>&lt;3 digits&gt; + words/different/options</strong> for code input, or <strong>&lt;word&gt; + trigger</strong> for rescue.</div>
       <div class="settings-row" style="margin-bottom:8px;">
         <input id="voiceRescueTriggerIn" class="settings-input" type="text" placeholder="Trigger word (actually)" oninput="saveVoiceRescueTrigger(this.value)">
+        <input id="voiceRescueDelayIn" class="settings-input" type="number" min="0" max="60" placeholder="Delay (sec)" oninput="saveVoiceRescueDelay(this.value)" style="flex:0 0 96px; min-width:96px; text-align:center;">
+      </div>
+      <div class="settings-row" style="margin-bottom:8px;">
         <button class="cat-pill-btn" id="voiceRescueAutoBtn" onclick="toggleVoiceRescueAuto()">Auto-Listen: Off</button>
+        <button class="cat-pill-btn" id="voiceRescueVolBtn" onclick="toggleVoiceRescueVol()">Vol Up=On / Down=Off: On</button>
       </div>
       <div class="settings-row" style="margin-bottom:6px;">
         <input id="voiceRescueGroqKeyIn" class="settings-input" type="password" placeholder="Groq API Key (gsk_...)" oninput="saveVoiceRescueGroqKey(this.value)">
@@ -1539,11 +1543,20 @@
     let appleNotesShortcut = localStorage.getItem("enigma_apple_notes_shortcut") || "Enigma Note";
     let voiceRescueTrigger = localStorage.getItem("enigma_voice_rescue_trigger") || "actually";
     let voiceRescueAutoListen = localStorage.getItem("enigma_voice_rescue_auto") === "1";
+    let voiceRescueDelaySec = Math.max(0, Math.min(60, Number(localStorage.getItem("enigma_voice_rescue_delay")) || 0));
+    let voiceRescueVolEnabled = localStorage.getItem("enigma_voice_rescue_vol") !== "0";
     let voiceRescueGroqKey = localStorage.getItem("enigma_groq_key") || "";
+    let voiceRescueDelayTimer = null;
 
     function saveVoiceRescueTrigger(val) {
       voiceRescueTrigger = String(val || "").trim().toLowerCase() || "actually";
       localStorage.setItem("enigma_voice_rescue_trigger", voiceRescueTrigger);
+    }
+
+    function saveVoiceRescueDelay(val) {
+      const n = Number(val);
+      voiceRescueDelaySec = isNaN(n) ? 0 : Math.max(0, Math.min(60, Math.round(n)));
+      localStorage.setItem("enigma_voice_rescue_delay", String(voiceRescueDelaySec));
     }
 
     function saveVoiceRescueGroqKey(val) {
@@ -1557,28 +1570,60 @@
       updateVoiceRescueUI();
     }
 
+    function toggleVoiceRescueVol() {
+      voiceRescueVolEnabled = !voiceRescueVolEnabled;
+      localStorage.setItem("enigma_voice_rescue_vol", voiceRescueVolEnabled ? "1" : "0");
+      updateVoiceRescueUI();
+      if (voiceRescueVolEnabled && typeof initEnigmaVolumeMicTrigger === "function") {
+        initEnigmaVolumeMicTrigger();
+      }
+    }
+
     function updateVoiceRescueUI() {
       const inp = document.getElementById("voiceRescueTriggerIn");
+      const delayInp = document.getElementById("voiceRescueDelayIn");
       const keyInp = document.getElementById("voiceRescueGroqKeyIn");
       const btn = document.getElementById("voiceRescueAutoBtn");
+      const volBtn = document.getElementById("voiceRescueVolBtn");
       if (inp && document.activeElement !== inp) inp.value = voiceRescueTrigger;
+      if (delayInp && document.activeElement !== delayInp) delayInp.value = voiceRescueDelaySec ? String(voiceRescueDelaySec) : "";
       if (keyInp && document.activeElement !== keyInp) keyInp.value = voiceRescueGroqKey;
       if (btn) {
         btn.textContent = "Auto-Listen: " + (voiceRescueAutoListen ? "On" : "Off");
         btn.classList.toggle("selected", voiceRescueAutoListen);
       }
+      if (volBtn) {
+        volBtn.textContent = "Vol Up=On / Down=Off: " + (voiceRescueVolEnabled ? "On" : "Off");
+        volBtn.classList.toggle("selected", voiceRescueVolEnabled);
+      }
     }
     updateVoiceRescueUI();
 
+    function scheduleVoiceRescueStart(immediate) {
+      clearTimeout(voiceRescueDelayTimer);
+      voiceRescueDelayTimer = null;
+      const st = document.getElementById("voiceRescueStatusMsg");
+      const waitSec = immediate ? 0 : (voiceRescueDelaySec || 0);
+      if (waitSec > 0) {
+        if (st) st.textContent = "Starting mic in " + waitSec + "s...";
+        voiceRescueDelayTimer = setTimeout(() => {
+          voiceRescueDelayTimer = null;
+          startDiscreetSafariListening();
+        }, waitSec * 1000);
+      } else {
+        startDiscreetSafariListening();
+      }
+    }
+
     function testVoiceRescueMic() {
       const st = document.getElementById("voiceRescueStatusMsg");
-      if (isSafariVoiceListening) {
+      if (isSafariVoiceListening || voiceRescueDelayTimer) {
         stopDiscreetSafariListening();
         if (st) st.textContent = "Mic stopped.";
         return;
       }
-      if (st) st.textContent = "Listening... say a word then \"" + (voiceRescueTrigger || "actually") + "\"";
-      startDiscreetSafariListening();
+      if (st) st.textContent = "Listening... say code + words/different/options, or word + \"" + (voiceRescueTrigger || "actually") + "\"";
+      scheduleVoiceRescueStart(false);
     }
     let anagramHistory = [];
     let anagramAskedLetters = [];
@@ -2216,8 +2261,8 @@
         topCandidatesBar.style.display = "flex";
 
         if (words.length > 1) {
-          if (voiceRescueAutoListen && typeof startDiscreetSafariListening === "function") {
-            startDiscreetSafariListening();
+          if (voiceRescueAutoListen && typeof scheduleVoiceRescueStart === "function") {
+            scheduleVoiceRescueStart(false);
           }
           if (usesOuija()) {
             updateOuijaBranching(words);
@@ -2697,8 +2742,8 @@
             if (usesAnagram()) applyAnagramSwipe(dx > 0 ? "yes" : "no");
           } else if (dy > 0) {
             if (usesAnagram()) applyAnagramSwipe("undo");
-          } else if (dy < 0 && typeof startDiscreetSafariListening === "function") {
-            startDiscreetSafariListening();
+          } else if (dy < 0 && typeof scheduleVoiceRescueStart === "function") {
+            scheduleVoiceRescueStart(false);
             if (window.Aura && window.Aura.haptic) {
               try { Aura.haptic("impact", { style: "light" }); } catch (_) {}
             } else if (navigator.vibrate) {
@@ -3765,28 +3810,37 @@
           : ((canCheck && MediaRecorder.isTypeSupported("audio/webm")) ? "audio/webm" : "");
 
         const runChunk = () => {
-          if (!voiceRescueDesiredActive || !voiceRescueMediaStream) return;
+          if (!voiceRescueDesiredActive) return;
+          if (!voiceRescueMediaStream || !voiceRescueMediaStream.getAudioTracks().some(t => t.readyState === "live")) {
+            isSafariVoiceListening = false;
+            setTimeout(() => { if (voiceRescueDesiredActive) startMediaRecorderRescue(); }, 250);
+            return;
+          }
           try {
             const rec = mime ? new MediaRecorder(voiceRescueMediaStream, { mimeType: mime }) : new MediaRecorder(voiceRescueMediaStream);
             voiceRescueActiveRecorder = rec;
             const chunks = [];
             rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+            rec.onerror = () => {
+              if (voiceRescueDesiredActive) setTimeout(runChunk, 250);
+            };
             rec.onstop = () => {
               if (chunks.length > 0) {
                 const fullBlob = new Blob(chunks, { type: rec.mimeType || mime || "audio/mp4" });
                 if (fullBlob.size >= 500) transcribeRescueBlob(fullBlob, fullBlob.type);
               }
-              if (voiceRescueDesiredActive) runChunk();
+              if (voiceRescueDesiredActive) setTimeout(runChunk, 60);
             };
             rec.start();
             clearTimeout(voiceRescueRecTimer);
             voiceRescueRecTimer = setTimeout(() => {
               if (rec.state === "recording") {
-                try { rec.stop(); } catch (_) {}
+                try { rec.stop(); } catch (_) { if (voiceRescueDesiredActive) setTimeout(runChunk, 250); }
               }
-            }, 2400);
+            }, 2800);
           } catch (recErr) {
-            if (st) st.textContent = "Recorder error: " + (recErr && recErr.message ? recErr.message : recErr);
+            if (st) st.textContent = "Recorder retry: " + (recErr && recErr.message ? recErr.message : recErr);
+            if (voiceRescueDesiredActive) setTimeout(runChunk, 400);
           }
         };
         runChunk();
@@ -3862,6 +3916,8 @@
 
     function stopDiscreetSafariListening() {
       voiceRescueDesiredActive = false;
+      clearTimeout(voiceRescueDelayTimer);
+      voiceRescueDelayTimer = null;
       voiceRescueBuffer = "";
       clearTimeout(voiceRescueRecTimer);
       if (voiceRescueActiveRecorder && voiceRescueActiveRecorder.state === "recording") {
@@ -3917,6 +3973,8 @@
     }
 
     let lastVoiceRescueTs = 0;
+    let lastVoiceCipherCode = "";
+    let lastVoiceCipherTs = 0;
     function handleDiscreetVoiceMatch(heard) {
       if (!heard) return;
       const clean = heard.toLowerCase();
@@ -3939,20 +3997,34 @@
         return;
       }
 
-      // 1. Covert Cipher Input (e.g. "I have like 525 words in my head rn" or "525 different things")
+      // 1. Covert Cipher Input (e.g. "I have like 525 words in my head rn" -> 5251, "525 different" -> 5252, "525 options" -> 5253)
       const cipherCode = parseCovertCipher(heard);
-      if (cipherCode) {
-        process4DigitCode(cipherCode);
+      if (cipherCode && !(cipherCode === lastVoiceCipherCode && (Date.now() - lastVoiceCipherTs < 4000))) {
+        lastVoiceCipherCode = cipherCode;
+        lastVoiceCipherTs = Date.now();
+        voiceRescueBuffer = "";
+        const code6 = cipherCode.length === 4
+          ? (cipherCode[0] + cipherCode[1] + cipherCode[2] + "00" + cipherCode[3])
+          : cipherCode.slice(0, 6);
+        if (landingMode === "google" || googleCoverActive) {
+          process4DigitCode(cipherCode.length === 4 ? cipherCode : (code6[0] + code6[1] + code6[2] + code6[5]));
+        } else {
+          evaluatePasscode(code6);
+        }
+        if (window.Aura && window.Aura.haptic) {
+          try { Aura.haptic("selection"); } catch (_) {}
+        }
         return;
       }
 
-      // 2. Direct candidate match (e.g. they say "panda" or "lighter")
+      // 2. Direct candidate match (whole token only, length >= 3, so substrings don't falsely kill the mic)
       if (googleCurrentMatches && googleCurrentMatches.length > 0) {
         const tokens = clean.split(/\s+/).map(t => t.replace(/[^a-z]/g, ""));
         for (const candidate of googleCurrentMatches) {
           const c = candidate.toLowerCase();
-          if (tokens.includes(c) || clean.includes(c)) {
+          if (c.length >= 3 && tokens.includes(c)) {
             googleCurrentMatches = [candidate];
+            currentCandidateWords = [candidate];
             googleBranchingPos = null;
             renderGoogleTrending([candidate, ...DEFAULT_TRENDING_QUERIES], null, [candidate]);
             if (window.Aura && window.Aura.haptic) {
@@ -4132,11 +4204,42 @@
 
     }
 
+    let _enigmaVolBound = false;
+    let _enigmaLastVolTs = 0;
+    function initEnigmaVolumeMicTrigger() {
+      try {
+        if (!voiceRescueVolEnabled) return;
+        const A = window.Aura;
+        if (!A || !A.volumeButtons || typeof A.volumeButtons.start !== "function") return;
+        if (!_enigmaVolBound && typeof A.on === "function") {
+          _enigmaVolBound = true;
+          A.on("volumeButton", (d) => {
+            if (!voiceRescueVolEnabled) return;
+            const now = Date.now();
+            if (now - _enigmaLastVolTs < 250) return;
+            _enigmaLastVolTs = now;
+            if (settingsModal && settingsModal.classList.contains("show")) return;
+            if (d && d.button === "up") {
+              scheduleVoiceRescueStart(false);
+              if (A.haptic) { try { A.haptic("impact", { style: "light" }); } catch (_) {} }
+            } else if (d && d.button === "down") {
+              stopDiscreetSafariListening();
+              if (A.haptic) { try { A.haptic("selection"); } catch (_) {} }
+            }
+          });
+        }
+        Promise.resolve(A.volumeButtons.start({ keepVolume: true })).catch(() => {});
+      } catch (_) {}
+    }
+
     function initGoogleView() {
       applyGoogleTheme(googleTheme);
       renderGoogleTrending(DEFAULT_TRENDING_QUERIES);
       setupGoogleEventListeners();
       applyLandingMode(landingMode);
+      initEnigmaVolumeMicTrigger();
+      window.addEventListener("pageshow", () => initEnigmaVolumeMicTrigger());
+      setTimeout(initEnigmaVolumeMicTrigger, 600);
     }
 
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initGoogleView);
