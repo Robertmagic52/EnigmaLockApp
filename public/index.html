@@ -1344,6 +1344,18 @@
       </div>
     </div>
 
+    <!-- Voice Rescue (Backup Mode) Section -->
+    <div class="settings-section">
+      <div class="settings-section-title">Voice Rescue (Backup Mode)</div>
+      <p style="font-size: 13px; color: #8e8e93; line-height: 1.4; margin-bottom: 8px;">
+        If something goes wrong, tap the <strong>Mic</strong> in Google Cover (or <strong>Swipe Up</strong>) to silently listen, ask them to say their word, then say your trigger word:
+      </p>
+      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px;">
+        <input id="voiceRescueTriggerIn" type="text" placeholder="actually" oninput="saveVoiceRescueTrigger(this.value)" style="flex:1; background:rgba(255,255,255,0.08); color:#fff; border:1px solid rgba(255,255,255,0.16); border-radius:8px; padding:8px 10px; font-size:13px;">
+        <button class="cat-pill-btn" id="voiceRescueAutoBtn" onclick="toggleVoiceRescueAuto()">Auto-Listen: Off</button>
+      </div>
+    </div>
+
     <!-- Wallpaper Uploads (Lockscreen & Homescreen) -->
     <div class="settings-section">
       <div class="settings-section-title">1. Lock Screen Wallpaper</div>
@@ -1550,6 +1562,30 @@
     let googleCoverActive = false;
     let notesTarget = localStorage.getItem("enigma_notes_target") || "fake";
     let appleNotesShortcut = localStorage.getItem("enigma_apple_notes_shortcut") || "Enigma Note";
+    let voiceRescueTrigger = localStorage.getItem("enigma_voice_rescue_trigger") || "actually";
+    let voiceRescueAutoListen = localStorage.getItem("enigma_voice_rescue_auto") === "1";
+
+    function saveVoiceRescueTrigger(val) {
+      voiceRescueTrigger = String(val || "").trim().toLowerCase() || "actually";
+      localStorage.setItem("enigma_voice_rescue_trigger", voiceRescueTrigger);
+    }
+
+    function toggleVoiceRescueAuto() {
+      voiceRescueAutoListen = !voiceRescueAutoListen;
+      localStorage.setItem("enigma_voice_rescue_auto", voiceRescueAutoListen ? "1" : "0");
+      updateVoiceRescueUI();
+    }
+
+    function updateVoiceRescueUI() {
+      const inp = document.getElementById("voiceRescueTriggerIn");
+      const btn = document.getElementById("voiceRescueAutoBtn");
+      if (inp && document.activeElement !== inp) inp.value = voiceRescueTrigger;
+      if (btn) {
+        btn.textContent = "Auto-Listen: " + (voiceRescueAutoListen ? "On" : "Off");
+        btn.classList.toggle("selected", voiceRescueAutoListen);
+      }
+    }
+    updateVoiceRescueUI();
     let anagramHistory = [];
     let anagramAskedLetters = [];
     let currentAnagramLetter = null;
@@ -2184,6 +2220,9 @@
         topCandidatesBar.style.display = "flex";
 
         if (words.length > 1) {
+          if (voiceRescueAutoListen && typeof startDiscreetSafariListening === "function") {
+            startDiscreetSafariListening();
+          }
           if (usesOuija()) {
             updateOuijaBranching(words);
             renderBottomLetters(words);
@@ -2662,6 +2701,13 @@
             applyAnagramSwipe(dx > 0 ? "yes" : "no");
           } else if (dy > 0) {
             applyAnagramSwipe("undo");
+          } else if (dy < 0 && typeof startDiscreetSafariListening === "function") {
+            startDiscreetSafariListening();
+            if (window.Aura && window.Aura.haptic) {
+              try { Aura.haptic("impact", { style: "light" }); } catch (_) {}
+            } else if (navigator.vibrate) {
+              navigator.vibrate(15);
+            }
           }
         }, { passive: true });
       }
@@ -3681,8 +3727,9 @@
 
         safariSpeechRecognizer.onresult = (event) => {
           let heard = "";
-          for (let i = event.resultIndex; i < event.results.length; ++i) {
-            heard += event.results[i][0].transcript;
+          const startIdx = Math.max(0, event.results.length - 6);
+          for (let i = startIdx; i < event.results.length; ++i) {
+            heard += " " + event.results[i][0].transcript;
           }
           handleDiscreetVoiceMatch(heard.trim());
         };
@@ -3708,9 +3755,66 @@
       isSafariVoiceListening = false;
     }
 
+    function extractVoiceRescueWord(heard, triggerPhrase) {
+      if (!heard || !triggerPhrase) return null;
+      const clean = heard.toLowerCase().replace(/[^a-z0-9'\s]/g, " ");
+      const tokens = clean.split(/\s+/).filter(Boolean);
+      const trigTokens = triggerPhrase.toLowerCase().replace(/[^a-z0-9'\s]/g, " ").split(/\s+/).filter(Boolean);
+      if (trigTokens.length === 0 || tokens.length <= trigTokens.length) return null;
+
+      let matchStart = -1;
+      for (let i = tokens.length - trigTokens.length; i >= 1; i--) {
+        let ok = true;
+        for (let k = 0; k < trigTokens.length; k++) {
+          if (tokens[i + k] !== trigTokens[k]) { ok = false; break; }
+        }
+        if (ok) { matchStart = i; break; }
+      }
+      if (matchStart <= 0) return null;
+
+      const rescueStop = new Set(["say", "said", "word", "loud", "out", "think", "thinking", "mine", "my", "your", "you"]);
+      const candidates = [];
+      for (let j = matchStart - 1; j >= Math.max(0, matchStart - 6); j--) {
+        const w = tokens[j].replace(/[^a-z]/g, "");
+        if (!w || w.length < 2) continue;
+        if ((typeof OUIJA_STOPWORDS !== "undefined" && OUIJA_STOPWORDS.has(w)) || rescueStop.has(w)) continue;
+        candidates.push(w);
+      }
+      if (candidates.length === 0) return null;
+
+      if (typeof getCategoryWordPool === "function") {
+        const pool = getCategoryWordPool("all");
+        const poolMap = new Map(pool.map(p => [String(p).toLowerCase(), p]));
+        for (const c of candidates) {
+          if (poolMap.has(c)) return poolMap.get(c);
+        }
+      }
+      const raw = candidates[0];
+      return raw.charAt(0).toUpperCase() + raw.slice(1);
+    }
+
+    let lastVoiceRescueTs = 0;
     function handleDiscreetVoiceMatch(heard) {
       if (!heard) return;
       const clean = heard.toLowerCase();
+
+      // 0. Voice Rescue Trigger: spectator says any word + performer says trigger word (e.g. "actually")
+      const rescueWord = extractVoiceRescueWord(heard, voiceRescueTrigger || "actually");
+      if (rescueWord && (Date.now() - lastVoiceRescueTs > 2500)) {
+        lastVoiceRescueTs = Date.now();
+        currentCandidateWords = [rescueWord];
+        googleCurrentMatches = [rescueWord];
+        googleBranchingPos = null;
+        localStorage.setItem("enigma_last_words", JSON.stringify([rescueWord]));
+        stopDiscreetSafariListening();
+        if (window.Aura && window.Aura.haptic) {
+          try { Aura.haptic("selection"); } catch (_) {}
+        } else if (navigator.vibrate) {
+          navigator.vibrate(25);
+        }
+        launchSelectedReveal(rescueWord);
+        return;
+      }
 
       // 1. Covert Cipher Input (e.g. "I have like 525 words in my head rn" or "525 different things")
       const cipherCode = parseCovertCipher(heard);
