@@ -274,6 +274,10 @@
       gap: 20px 28px !important;
     }
 
+    .top-candidates-bar.dwindled-middle.anagram-active {
+      top: 28% !important;
+    }
+
     .top-candidates-bar.dwindled-middle .candidate-word-chip {
       font-size: 24px;
       padding: 10px 18px;
@@ -297,15 +301,17 @@
 
     .anagram-prompt-box {
       position: absolute;
-      left: 16px;
-      right: 16px;
-      bottom: calc(env(safe-area-inset-bottom, 20px) + 108px);
+      left: 12px;
+      right: 12px;
+      top: 50%;
+      transform: translateY(-50%);
       z-index: 25;
       display: flex;
-      flex-direction: column;
-      align-items: center;
+      flex-direction: row;
+      align-items: baseline;
       justify-content: center;
-      gap: 4px;
+      gap: 18px;
+      flex-wrap: nowrap;
       pointer-events: none;
       text-align: center;
       user-select: none;
@@ -313,20 +319,46 @@
     }
 
     .anagram-prompt-letter {
-      font-size: 44px;
-      font-weight: 700;
+      font-size: 72px;
+      font-weight: 800;
       line-height: 1;
       color: #ffffff;
-      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9), 0 0 2px #000000;
+      -webkit-text-stroke: 3.5px #000000;
+      paint-order: stroke fill;
+      text-shadow: 0 3px 10px rgba(0, 0, 0, 0.9), 0 0 3px #000000;
       letter-spacing: 0.5px;
     }
 
-    .anagram-prompt-meta {
-      font-size: 12px;
-      font-weight: 600;
-      color: rgba(255, 255, 255, 0.65);
-      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
-      letter-spacing: 0.2px;
+    .anagram-lookahead {
+      font-weight: 800;
+      line-height: 1;
+      -webkit-text-stroke: 2.8px #000000;
+      paint-order: stroke fill;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9), 0 0 2px #000000;
+      white-space: nowrap;
+    }
+
+    .anagram-lookahead.is-letter {
+      font-size: 46px;
+    }
+
+    .anagram-lookahead.is-word {
+      font-size: 26px;
+      -webkit-text-stroke: 2px #000000;
+    }
+
+    .anagram-lookahead.yes {
+      color: #30d158;
+    }
+
+    .anagram-lookahead.no {
+      color: #ff453a;
+    }
+
+    #zeroModeSub {
+      font-size: 8.5px;
+      letter-spacing: 0.6px;
+      opacity: 0.85;
     }
 
     .candidate-word-chip:active {
@@ -1124,10 +1156,11 @@
         </button>
       </div>
 
-      <!-- Row 4: 0 (No plus sign, clean numeral) -->
+      <!-- Row 4: 0 (Hold 0 to cycle Ouija / Anagram / Both) -->
       <div class="keypad-row row-4">
-        <button class="key-btn" onclick="pressDigit('0')">
+        <button class="key-btn" id="keyBtn0" onclick="pressDigit('0')">
           <div class="key-num">0</div>
+          <div class="key-sub" id="zeroModeSub"></div>
         </button>
       </div>
 
@@ -1235,12 +1268,13 @@
       <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
         <button class="cat-pill-btn" id="branchModeBtnOuija" onclick="setBranchingMode('ouija')">Ouija + Letter Chips</button>
         <button class="cat-pill-btn" id="branchModeBtnAnagram" onclick="setBranchingMode('anagram')">Propless Anagram (Swipe)</button>
+        <button class="cat-pill-btn" id="branchModeBtnBoth" onclick="setBranchingMode('both')">Both (Ouija + Anagram)</button>
       </div>
       <div style="background: rgba(255,255,255,0.06); border-radius: 10px; padding: 10px; font-size: 12.5px; line-height: 1.6; border: 1px solid rgba(255,255,255,0.1); color: #aeaeb2;">
-        <strong style="color:#fff;">Propless Anagram Swipes:</strong><br>
-        &bull; <strong>Swipe Right</strong> &rarr; Yes (word contains letter)<br>
-        &bull; <strong>Swipe Left</strong> &rarr; No (does not contain letter)<br>
-        &bull; <strong>Swipe Down</strong> &rarr; Undo last swipe
+        <strong style="color:#fff;">Propless Anagram Swipes &amp; Shortcut:</strong><br>
+        &bull; <strong>Hold 0</strong> on Lock Screen &rarr; cycle <strong>OUIJA</strong> / <strong>ANAGRAM</strong> / <strong>BOTH</strong> (shown under 0 + 1/2/3 haptics)<br>
+        &bull; <strong>Swipe Right</strong> &rarr; Yes &nbsp;|&nbsp; <strong>Swipe Left</strong> &rarr; No &nbsp;|&nbsp; <strong>Swipe Down</strong> &rarr; Undo<br>
+        &bull; Next look-ahead letter/word shown in <strong style="color:#30d158;">Green (Yes)</strong> and <strong style="color:#ff453a;">Red (No)</strong>
       </div>
     </div>
 
@@ -1542,8 +1576,29 @@
       window.location.href = url;
     }
 
+    function usesAnagram() {
+      return branchingMode === "anagram" || branchingMode === "both";
+    }
+
+    function usesOuija() {
+      return branchingMode === "ouija" || branchingMode === "both";
+    }
+
+    function playBranchModeHaptics(mode) {
+      const count = (mode === "both") ? 3 : (mode === "anagram" ? 2 : 1);
+      for (let i = 0; i < count; i++) {
+        setTimeout(() => {
+          if (window.Aura && window.Aura.haptic) {
+            try { Aura.haptic("selection"); } catch (_) {}
+          } else if (navigator.vibrate) {
+            navigator.vibrate(22);
+          }
+        }, i * 140);
+      }
+    }
+
     function setBranchingMode(mode) {
-      branchingMode = (mode === "anagram") ? "anagram" : "ouija";
+      branchingMode = (mode === "anagram" || mode === "both") ? mode : "ouija";
       localStorage.setItem("enigma_branching_mode", branchingMode);
       updateBranchingModeUI();
     }
@@ -1551,10 +1606,47 @@
     function updateBranchingModeUI() {
       const btnOuija = document.getElementById("branchModeBtnOuija");
       const btnAnagram = document.getElementById("branchModeBtnAnagram");
-      if (btnOuija) btnOuija.classList.toggle("selected", branchingMode !== "anagram");
+      const btnBoth = document.getElementById("branchModeBtnBoth");
+      if (btnOuija) btnOuija.classList.toggle("selected", branchingMode === "ouija");
       if (btnAnagram) btnAnagram.classList.toggle("selected", branchingMode === "anagram");
+      if (btnBoth) btnBoth.classList.toggle("selected", branchingMode === "both");
+      const zeroSub = document.getElementById("zeroModeSub");
+      if (zeroSub) {
+        zeroSub.textContent = (branchingMode === "both") ? "BOTH" : (branchingMode === "anagram" ? "ANAGRAM" : "OUIJA");
+      }
     }
     updateBranchingModeUI();
+
+    let suppressNextZeroClick = false;
+    (function setupZeroHoldToggle() {
+      const btn0 = document.getElementById("keyBtn0");
+      if (!btn0) return;
+      let holdTimer = null;
+
+      function startHold() {
+        if (isUnlocked) return;
+        clearTimeout(holdTimer);
+        holdTimer = setTimeout(() => {
+          holdTimer = null;
+          suppressNextZeroClick = true;
+          const next = (branchingMode === "ouija") ? "anagram" : (branchingMode === "anagram" ? "both" : "ouija");
+          setBranchingMode(next);
+          playBranchModeHaptics(next);
+        }, 550);
+      }
+
+      function cancelHold() {
+        clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+
+      btn0.addEventListener("touchstart", startHold, { passive: true });
+      btn0.addEventListener("touchend", cancelHold, { passive: true });
+      btn0.addEventListener("touchcancel", cancelHold, { passive: true });
+      btn0.addEventListener("mousedown", startHold);
+      btn0.addEventListener("mouseup", cancelHold);
+      btn0.addEventListener("mouseleave", cancelHold);
+    })();
 
     function setUnlockMode(mode) {
       unlockMode = mode;
@@ -1619,6 +1711,7 @@
       document.querySelectorAll('.corner-reset-zone').forEach(el => el.style.display = 'block');
       topCandidatesBar.style.display = "none";
       topCandidatesBar.classList.remove("dwindled-middle");
+      topCandidatesBar.classList.remove("anagram-active");
       bottomLettersStrip.style.display = "none";
       currentInput = "";
       dots.forEach(d => d.classList.remove("filled"));
@@ -1695,6 +1788,10 @@
        KEYPAD LOGIC (6-Digit Passcode)
        ======================================================== */
     function pressDigit(digit) {
+      if (digit === "0" && suppressNextZeroClick) {
+        suppressNextZeroClick = false;
+        return;
+      }
       if (isUnlocked || currentInput.length >= 6) return;
 
       if (window.navigator && window.navigator.vibrate) {
@@ -1761,8 +1858,8 @@
 
         currentCandidateWords = [...matches];
 
-        // Trigger Ouija branching dot if multiple words match (unless Propless Anagram mode is active)
-        if (matches.length > 1 && branchingMode !== "anagram") {
+        // Trigger Ouija branching dot if multiple words match (when Ouija or Both mode is active)
+        if (matches.length > 1 && usesOuija()) {
           updateOuijaBranching(matches);
           startCluePolling();
         } else {
@@ -1962,24 +2059,31 @@
         renderTopCandidates(words);
         topCandidatesBar.style.display = "flex";
 
-        if (words.length > 1 && branchingMode === "anagram") {
-          bottomLettersStrip.style.display = "none";
-          clearOuijaDots();
-          startProplessAnagram(words);
-        } else if (words.length > 1) {
-          const apBox = document.getElementById("anagramPromptBox");
-          if (apBox) apBox.style.display = "none";
-          updateOuijaBranching(words);
-          renderBottomLetters(words);
-          bottomLettersStrip.style.display = "grid";
+        if (words.length > 1) {
+          if (usesOuija()) {
+            updateOuijaBranching(words);
+            renderBottomLetters(words);
+            bottomLettersStrip.style.display = "grid";
+          } else {
+            bottomLettersStrip.style.display = "none";
+            clearOuijaDots();
+          }
+          if (usesAnagram()) {
+            startProplessAnagram(words);
+          } else {
+            const apBox = document.getElementById("anagramPromptBox");
+            if (apBox) apBox.style.display = "none";
+            topCandidatesBar.classList.remove("anagram-active");
+          }
         } else {
           const apBox = document.getElementById("anagramPromptBox");
           if (apBox) apBox.style.display = "none";
+          topCandidatesBar.classList.remove("anagram-active");
           bottomLettersStrip.style.display = "none";
           clearOuijaDots();
-          if (branchingMode === "anagram" && words.length === 1) {
+          if (usesAnagram() && words.length === 1) {
             setTimeout(() => {
-              if (isUnlocked && branchingMode === "anagram" && currentCandidateWords.length === 1) {
+              if (isUnlocked && usesAnagram() && currentCandidateWords.length === 1) {
                 launchSelectedReveal(words[0]);
               }
             }, 220);
@@ -2190,25 +2294,53 @@
       return best;
     }
 
+    function getAnagramBranchPreview(words, asked) {
+      if (!words || words.length === 0) return null;
+      if (words.length === 1) return { text: words[0], isWord: true };
+      const next = pickBestAnagramLetter(words, asked);
+      if (next && next.letter) return { text: next.letter, isWord: false };
+      return null;
+    }
+
+    function escapeAnagramHtml(str) {
+      return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
     function updateProplessAnagramUI() {
       const box = document.getElementById("anagramPromptBox");
       if (!box) return;
-      if (!isUnlocked || branchingMode !== "anagram" || !currentCandidateWords || currentCandidateWords.length <= 1) {
+      if (!isUnlocked || !usesAnagram() || !currentCandidateWords || currentCandidateWords.length <= 1) {
         currentAnagramLetter = null;
         box.style.display = "none";
         box.innerHTML = "";
+        topCandidatesBar.classList.remove("anagram-active");
         return;
       }
       const pick = pickBestAnagramLetter(currentCandidateWords, anagramAskedLetters);
       if (!pick) {
         currentAnagramLetter = null;
-        box.innerHTML = `<div class="anagram-prompt-meta">Tap word · ↓ Undo</div>`;
-        box.style.display = "flex";
+        box.style.display = "none";
+        box.innerHTML = "";
+        topCandidatesBar.classList.remove("anagram-active");
         return;
       }
       currentAnagramLetter = pick.letter;
-      box.innerHTML = `<div class="anagram-prompt-letter">${pick.letter}</div><div class="anagram-prompt-meta">→ ${pick.yesCount} · ← ${pick.noCount}${anagramHistory.length ? " · ↓ Undo" : ""}</div>`;
+      const nextAsked = [...anagramAskedLetters, pick.letter];
+      const yesWords = currentCandidateWords.filter(w => String(w || "").toUpperCase().includes(pick.letter));
+      const noWords = currentCandidateWords.filter(w => !String(w || "").toUpperCase().includes(pick.letter));
+      const yesNext = getAnagramBranchPreview(yesWords, nextAsked);
+      const noNext = getAnagramBranchPreview(noWords, nextAsked);
+
+      let html = `<span class="anagram-prompt-letter">${escapeAnagramHtml(pick.letter)}</span>`;
+      if (yesNext) {
+        html += `<span class="anagram-lookahead yes ${yesNext.isWord ? "is-word" : "is-letter"}">${escapeAnagramHtml(yesNext.text)}</span>`;
+      }
+      if (noNext) {
+        html += `<span class="anagram-lookahead no ${noNext.isWord ? "is-word" : "is-letter"}">${escapeAnagramHtml(noNext.text)}</span>`;
+      }
+      box.innerHTML = html;
       box.style.display = "flex";
+      topCandidatesBar.classList.add("anagram-active");
     }
 
     function startProplessAnagram(words) {
@@ -2219,8 +2351,21 @@
       updateProplessAnagramUI();
     }
 
+    function syncOuijaAfterAnagramUpdate() {
+      if (!usesOuija()) return;
+      if (currentCandidateWords && currentCandidateWords.length > 1) {
+        updateOuijaBranching(currentCandidateWords);
+        renderBottomLetters(currentCandidateWords);
+        bottomLettersStrip.style.display = "grid";
+      } else {
+        bottomLettersStrip.style.display = "none";
+        clearOuijaDots();
+        currentOuijaTargetPos = null;
+      }
+    }
+
     function applyAnagramSwipe(action) {
-      if (!isUnlocked || branchingMode !== "anagram") return;
+      if (!isUnlocked || !usesAnagram()) return;
 
       if (action === "undo") {
         if (!anagramHistory.length) {
@@ -2232,6 +2377,7 @@
         anagramAskedLetters = [...prev.askedLetters];
         localStorage.setItem("enigma_last_words", JSON.stringify(currentCandidateWords));
         renderTopCandidates(currentCandidateWords);
+        syncOuijaAfterAnagramUpdate();
         try {
           const notesIframe = document.getElementById("notesIframe");
           if (notesIframe && notesIframe.contentWindow && notesIframe.contentWindow.updatePeekContent) {
@@ -2267,6 +2413,7 @@
       currentCandidateWords = nextWords;
       localStorage.setItem("enigma_last_words", JSON.stringify(nextWords));
       renderTopCandidates(nextWords);
+      syncOuijaAfterAnagramUpdate();
 
       try {
         const notesIframe = document.getElementById("notesIframe");
@@ -2286,7 +2433,7 @@
       if (nextWords.length === 1) {
         const finalWord = nextWords[0];
         setTimeout(() => {
-          if (isUnlocked && branchingMode === "anagram" && currentCandidateWords.length === 1 && currentCandidateWords[0] === finalWord) {
+          if (isUnlocked && usesAnagram() && currentCandidateWords.length === 1 && currentCandidateWords[0] === finalWord) {
             launchSelectedReveal(finalWord);
           }
         }, 180);
@@ -2299,7 +2446,7 @@
       let sx = 0, sy = 0, st = 0, tracking = false;
 
       hs.addEventListener("touchstart", (e) => {
-        if (!isUnlocked || branchingMode !== "anagram") return;
+        if (!isUnlocked || !usesAnagram()) return;
         if (document.body.classList.contains("in-notes")) return;
         if (settingsModal && settingsModal.classList.contains("show")) return;
         if (!e.touches || e.touches.length !== 1) { tracking = false; return; }
@@ -2312,7 +2459,7 @@
       hs.addEventListener("touchend", (e) => {
         if (!tracking) return;
         tracking = false;
-        if (!isUnlocked || branchingMode !== "anagram") return;
+        if (!isUnlocked || !usesAnagram()) return;
         if (document.body.classList.contains("in-notes")) return;
         if (settingsModal && settingsModal.classList.contains("show")) return;
         if (Date.now() - st > 900) return;
@@ -2452,6 +2599,13 @@
         try { Aura.haptic('selection'); } catch(_) {}
       }
 
+      if (usesAnagram()) {
+        anagramHistory.push({
+          words: [...currentCandidateWords],
+          askedLetters: [...anagramAskedLetters]
+        });
+      }
+
       currentCandidateWords = [...matched];
       localStorage.setItem("enigma_last_words", JSON.stringify(matched));
 
@@ -2460,6 +2614,17 @@
       // If multiple words match (e.g. ['Pen', 'Pan', 'Bin']), shows all matches in middle!
       // Tapping either word locks that exact word down and launches the reveal!
       renderTopCandidates(matched);
+      if (usesAnagram()) {
+        updateProplessAnagramUI();
+        if (matched.length === 1) {
+          const finalWord = matched[0];
+          setTimeout(() => {
+            if (isUnlocked && usesAnagram() && currentCandidateWords.length === 1 && currentCandidateWords[0] === finalWord) {
+              launchSelectedReveal(finalWord);
+            }
+          }, 180);
+        }
+      }
 
       // Update Notes peek in iframe if active
       try {
