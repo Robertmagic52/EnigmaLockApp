@@ -3826,11 +3826,12 @@
     }
 
     function startDiscreetSafariListening() {
+      const st = document.getElementById("voiceRescueStatusMsg");
       voiceRescueDesiredActive = true;
       if (isSafariVoiceListening) return;
 
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRecognition) {
+      if (!SpeechRecognition || (typeof isAuraBrowser === "function" && isAuraBrowser())) {
         startMediaRecorderRescue();
         return;
       }
@@ -3846,6 +3847,7 @@
 
         safariSpeechRecognizer.onstart = () => {
           isSafariVoiceListening = true;
+          if (st) st.textContent = "Speech active! Say a word then \"" + (voiceRescueTrigger || "actually") + "\"";
         };
 
         safariSpeechRecognizer.onresult = (event) => {
@@ -3861,8 +3863,10 @@
           handleDiscreetVoiceMatch(combined);
         };
 
-        safariSpeechRecognizer.onerror = () => {
+        safariSpeechRecognizer.onerror = (ev) => {
           isSafariVoiceListening = false;
+          if (st) st.textContent = "Speech fallback (" + (ev && ev.error ? ev.error : "err") + "), switching to mic...";
+          if (voiceRescueDesiredActive) startMediaRecorderRescue();
         };
 
         safariSpeechRecognizer.onend = () => {
