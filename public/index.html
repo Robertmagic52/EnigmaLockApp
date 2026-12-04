@@ -900,8 +900,12 @@
       -webkit-user-select: text;
       user-select: text;
     }
-    .google-view.theme-dark { background: #202124; color: #e8eaed; --g-icon: #e8eaed; --g-sub: #9aa0a6; --g-text: #bdc1c6; --g-line: #3c4043; --g-caret: #8ab4f8; }
-    .google-view.theme-light { background: #ffffff; color: #202124; --g-icon: #3c4043; --g-sub: #70757a; --g-text: #202124; --g-line: #dadce0; --g-caret: #1a73e8; }
+    .google-view.theme-dark { background: #202124; color: #e8eaed; --g-icon: #e8eaed; --g-sub: #9aa0a6; --g-text: #bdc1c6; --g-line: #3c4043; --g-caret: #8ab4f8; --g-yes: #6dd58c; --g-no: #f28b82; }
+    .google-view.theme-light { background: #ffffff; color: #202124; --g-icon: #3c4043; --g-sub: #70757a; --g-text: #202124; --g-line: #dadce0; --g-caret: #1a73e8; --g-yes: #1e8e3e; --g-no: #d93025; }
+    .g-anagram-end { font-weight: 700; margin-left: 6px; letter-spacing: 0.3px; }
+    .g-anagram-end.main { color: var(--g-icon); }
+    .g-anagram-end.yes { color: var(--g-yes); }
+    .g-anagram-end.no { color: var(--g-no); }
 
     .g-header {
       flex-shrink: 0;
@@ -2428,11 +2432,11 @@
     function updateProplessAnagramUI() {
       const box = document.getElementById("anagramPromptBox");
       const gBox = document.getElementById("googleAnagramBox");
+      if (gBox) { gBox.style.display = "none"; gBox.innerHTML = ""; }
       const sessionActive = isUnlocked || landingMode === "google" || googleCoverActive;
       if (!sessionActive || !usesAnagram() || !currentCandidateWords || currentCandidateWords.length <= 1) {
         currentAnagramLetter = null;
         if (box) { box.style.display = "none"; box.innerHTML = ""; }
-        if (gBox) { gBox.style.display = "none"; gBox.innerHTML = ""; }
         topCandidatesBar.classList.remove("anagram-active");
         return;
       }
@@ -2440,7 +2444,6 @@
       if (!pick) {
         currentAnagramLetter = null;
         if (box) { box.style.display = "none"; box.innerHTML = ""; }
-        if (gBox) { gBox.style.display = "none"; gBox.innerHTML = ""; }
         topCandidatesBar.classList.remove("anagram-active");
         return;
       }
@@ -2458,15 +2461,15 @@
       if (noNext) {
         html += `<span class="anagram-lookahead no ${noNext.isWord ? "is-word" : "is-letter"}">${escapeAnagramHtml(noNext.text)}</span>`;
       }
-      if (box) {
+      if (box && isUnlocked && !googleCoverActive && landingMode !== "google") {
         box.innerHTML = html;
         box.style.display = "flex";
+        topCandidatesBar.classList.add("anagram-active");
+      } else if (box) {
+        box.style.display = "none";
+        box.innerHTML = "";
+        topCandidatesBar.classList.remove("anagram-active");
       }
-      if (gBox) {
-        gBox.innerHTML = html;
-        gBox.style.display = "flex";
-      }
-      topCandidatesBar.classList.add("anagram-active");
     }
 
     function startProplessAnagram(words) {
@@ -2477,11 +2480,27 @@
       updateProplessAnagramUI();
     }
 
+    function getGoogleAnagramEndTags(words) {
+      if (!usesAnagram() || !words || words.length <= 1) return [];
+      const pick = pickBestAnagramLetter(words, anagramAskedLetters);
+      if (!pick) return [];
+      const nextAsked = [...anagramAskedLetters, pick.letter];
+      const yesWords = words.filter(w => String(w || "").toUpperCase().includes(pick.letter));
+      const noWords = words.filter(w => !String(w || "").toUpperCase().includes(pick.letter));
+      const yesNext = getAnagramBranchPreview(yesWords, nextAsked);
+      const noNext = getAnagramBranchPreview(noWords, nextAsked);
+      const tags = [{ text: pick.letter, cls: "main" }];
+      if (yesNext) tags.push({ text: yesNext.isWord ? yesNext.text.toLowerCase() : yesNext.text, cls: "yes" });
+      if (noNext) tags.push({ text: noNext.isWord ? noNext.text.toLowerCase() : noNext.text, cls: "no" });
+      return tags;
+    }
+
     function syncGoogleCoverViewState(words) {
       const gv = document.getElementById("googleView");
       if (!gv || gv.style.display === "none") return;
       googleCurrentMatches = [...(words || [])];
       if (typeof renderGoogleHints === "function") renderGoogleHints(googleCurrentMatches);
+      const endTags = getGoogleAnagramEndTags(googleCurrentMatches);
       if (googleCurrentMatches.length === 1) {
         const targetWord = googleCurrentMatches[0].toLowerCase();
         if (typeof renderGoogleTrending === "function") {
@@ -2494,9 +2513,9 @@
         const activeQueries = letters.map(l => TRENDING_LEXICON_QUERIES[l] || (l.toLowerCase() + " news today"));
         const list = [...activeQueries];
         DEFAULT_TRENDING_QUERIES.slice(0, 3).forEach(q => { if (!list.includes(q)) list.push(q); });
-        renderGoogleTrending(list, YEAR_CUES[pos], activeQueries);
+        renderGoogleTrending(list, YEAR_CUES[pos], activeQueries, endTags);
       } else if (typeof renderGoogleTrending === "function") {
-        renderGoogleTrending(DEFAULT_TRENDING_QUERIES);
+        renderGoogleTrending(DEFAULT_TRENDING_QUERIES, null, null, endTags);
       }
     }
 
@@ -3295,7 +3314,7 @@
       return `<b class="g-first-letter">${text.charAt(0)}</b>${text.slice(1)}`;
     }
 
-    function makeRow(text, kind, onTap, shouldBold) {
+    function makeRow(text, kind, onTap, shouldBold, endTag) {
       const row = document.createElement("div");
       row.className = "g-row" + (kind === "trend" ? " trend" : "");
       const lead = kind === "trend" ? G_ICON_TREND : G_ICON_CLOCK;
@@ -3306,6 +3325,12 @@
         lbl.innerHTML = boldFirstCharOnly(text);
       } else {
         lbl.textContent = text;
+      }
+      if (endTag && endTag.text) {
+        const sp = document.createElement("span");
+        sp.className = "g-anagram-end " + (endTag.cls || "main");
+        sp.textContent = endTag.text;
+        lbl.appendChild(sp);
       }
       if (trail) {
         const tr = row.querySelector(".g-trail");
@@ -3335,15 +3360,16 @@
       return row;
     }
 
-    function renderGoogleTrending(queries, yearQuery, boldItems) {
+    function renderGoogleTrending(queries, yearQuery, boldItems, endTags) {
       const list = document.getElementById("googleTrendingList");
       if (!list) return;
       list.innerHTML = "";
       if (yearQuery) list.appendChild(makeRow(yearQuery, "trend", () => toggleGoogleHints(true), false));
-      queries.forEach(q => {
+      queries.forEach((q, idx) => {
         // Only bold the specific items we are actually using for branching!
         const shouldBold = Array.isArray(boldItems) ? boldItems.includes(q) : !!boldItems;
-        list.appendChild(makeRow(q, "trend", () => handleTrendingClick(q), shouldBold));
+        const endTag = Array.isArray(endTags) ? endTags[idx] : null;
+        list.appendChild(makeRow(q, "trend", () => handleTrendingClick(q), shouldBold, endTag));
       });
     }
 
@@ -3472,6 +3498,7 @@
         }
         if (usesAnagram()) {
           startProplessAnagram(matches);
+          syncGoogleCoverViewState(matches);
         } else {
           const gApBox = document.getElementById("googleAnagramBox");
           if (gApBox) { gApBox.style.display = "none"; gApBox.innerHTML = ""; }
