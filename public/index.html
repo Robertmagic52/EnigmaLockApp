@@ -1354,6 +1354,11 @@
         <input id="voiceRescueTriggerIn" type="text" placeholder="actually" oninput="saveVoiceRescueTrigger(this.value)" style="flex:1; background:rgba(255,255,255,0.08); color:#fff; border:1px solid rgba(255,255,255,0.16); border-radius:8px; padding:8px 10px; font-size:13px;">
         <button class="cat-pill-btn" id="voiceRescueAutoBtn" onclick="toggleVoiceRescueAuto()">Auto-Listen: Off</button>
       </div>
+      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 8px;">
+        <input id="voiceRescueGroqKeyIn" type="password" placeholder="Groq API Key (gsk_...)" oninput="saveVoiceRescueGroqKey(this.value)" style="flex:1; background:rgba(255,255,255,0.08); color:#fff; border:1px solid rgba(255,255,255,0.16); border-radius:8px; padding:8px 10px; font-size:13px;">
+        <button class="cat-pill-btn" onclick="testVoiceRescueMic()">Test Mic</button>
+      </div>
+      <div id="voiceRescueStatusMsg" style="font-size: 12px; color: #8e8e93; min-height: 16px;"></div>
     </div>
 
     <!-- Wallpaper Uploads (Lockscreen & Homescreen) -->
@@ -1564,10 +1569,16 @@
     let appleNotesShortcut = localStorage.getItem("enigma_apple_notes_shortcut") || "Enigma Note";
     let voiceRescueTrigger = localStorage.getItem("enigma_voice_rescue_trigger") || "actually";
     let voiceRescueAutoListen = localStorage.getItem("enigma_voice_rescue_auto") === "1";
+    let voiceRescueGroqKey = localStorage.getItem("enigma_groq_key") || "";
 
     function saveVoiceRescueTrigger(val) {
       voiceRescueTrigger = String(val || "").trim().toLowerCase() || "actually";
       localStorage.setItem("enigma_voice_rescue_trigger", voiceRescueTrigger);
+    }
+
+    function saveVoiceRescueGroqKey(val) {
+      voiceRescueGroqKey = String(val || "").trim();
+      localStorage.setItem("enigma_groq_key", voiceRescueGroqKey);
     }
 
     function toggleVoiceRescueAuto() {
@@ -1578,14 +1589,27 @@
 
     function updateVoiceRescueUI() {
       const inp = document.getElementById("voiceRescueTriggerIn");
+      const keyInp = document.getElementById("voiceRescueGroqKeyIn");
       const btn = document.getElementById("voiceRescueAutoBtn");
       if (inp && document.activeElement !== inp) inp.value = voiceRescueTrigger;
+      if (keyInp && document.activeElement !== keyInp) keyInp.value = voiceRescueGroqKey;
       if (btn) {
         btn.textContent = "Auto-Listen: " + (voiceRescueAutoListen ? "On" : "Off");
         btn.classList.toggle("selected", voiceRescueAutoListen);
       }
     }
     updateVoiceRescueUI();
+
+    function testVoiceRescueMic() {
+      const st = document.getElementById("voiceRescueStatusMsg");
+      if (isSafariVoiceListening) {
+        stopDiscreetSafariListening();
+        if (st) st.textContent = "Mic stopped.";
+        return;
+      }
+      if (st) st.textContent = "Listening... say a word then \"" + (voiceRescueTrigger || "actually") + "\"";
+      startDiscreetSafariListening();
+    }
     let anagramHistory = [];
     let anagramAskedLetters = [];
     let currentAnagramLetter = null;
@@ -3717,19 +3741,28 @@
     let voiceRescueActiveRecorder = null;
 
     async function transcribeRescueBlob(blob, mimeType) {
+      const st = document.getElementById("voiceRescueStatusMsg");
       try {
+        const headers = { "Content-Type": mimeType || "audio/mp4" };
+        if (voiceRescueGroqKey) headers["x-groq-key"] = voiceRescueGroqKey;
         const res = await fetch("/api/transcribe", {
           method: "POST",
-          headers: { "Content-Type": mimeType || "audio/mp4" },
+          headers,
           body: blob
         });
-        if (!res.ok) return;
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (st) st.textContent = (data && data.error) ? ("Error: " + data.error) : ("HTTP " + res.status);
+          return;
+        }
         const txt = (data && data.text) ? String(data.text).trim() : "";
         if (!txt) return;
+        if (st) st.textContent = "Heard: \"" + txt + "\"";
         voiceRescueBuffer = (voiceRescueBuffer + " " + txt).trim().slice(-280);
         handleDiscreetVoiceMatch(voiceRescueBuffer);
-      } catch (_) {}
+      } catch (e) {
+        if (st) st.textContent = "Transcribe failed: " + (e && e.message ? e.message : "network error");
+      }
     }
 
     async function startMediaRecorderRescue() {
