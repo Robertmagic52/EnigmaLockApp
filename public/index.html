@@ -1794,6 +1794,7 @@
       clearOuijaDots();
       currentOuijaTargetPos = null;
       stopCluePolling();
+      if (typeof stopDiscreetSafariListening === "function") stopDiscreetSafariListening();
       googleCoverActive = false;
       anagramHistory = [];
       anagramAskedLetters = [];
@@ -2025,6 +2026,7 @@
         } else {
           clearOuijaDots();
           stopCluePolling();
+      if (typeof stopDiscreetSafariListening === "function") stopDiscreetSafariListening();
         }
 
         // ALWAYS unlock to homescreen first per user specification!
@@ -2671,7 +2673,7 @@
         let sx = 0, sy = 0, st = 0, tracking = false;
 
         el.addEventListener("touchstart", (e) => {
-          if (!(isUnlocked || landingMode === "google" || googleCoverActive) || !usesAnagram()) return;
+          if (!(isUnlocked || landingMode === "google" || googleCoverActive)) return;
           if (document.body.classList.contains("in-notes")) return;
           if (settingsModal && settingsModal.classList.contains("show")) return;
           const menu = document.getElementById("googleModeMenu");
@@ -2686,7 +2688,7 @@
         el.addEventListener("touchend", (e) => {
           if (!tracking) return;
           tracking = false;
-          if (!(isUnlocked || landingMode === "google" || googleCoverActive) || !usesAnagram()) return;
+          if (!(isUnlocked || landingMode === "google" || googleCoverActive)) return;
           if (document.body.classList.contains("in-notes")) return;
           if (settingsModal && settingsModal.classList.contains("show")) return;
           if (Date.now() - st > 900) return;
@@ -2698,9 +2700,9 @@
           const absY = Math.abs(dy);
           if (Math.max(absX, absY) < 38) return;
           if (absX > absY) {
-            applyAnagramSwipe(dx > 0 ? "yes" : "no");
+            if (usesAnagram()) applyAnagramSwipe(dx > 0 ? "yes" : "no");
           } else if (dy > 0) {
-            applyAnagramSwipe("undo");
+            if (usesAnagram()) applyAnagramSwipe("undo");
           } else if (dy < 0 && typeof startDiscreetSafariListening === "function") {
             startDiscreetSafariListening();
             if (window.Aura && window.Aura.haptic) {
@@ -2823,6 +2825,7 @@
       clearOuijaDots();
       currentOuijaTargetPos = null;
       stopCluePolling();
+      if (typeof stopDiscreetSafariListening === "function") stopDiscreetSafariListening();
       googleCoverActive = false;
       anagramHistory = [];
       anagramAskedLetters = [];
@@ -2943,6 +2946,7 @@
       cluePollingInterval = setInterval(async () => {
         if (!currentCandidateWords || currentCandidateWords.length <= 1) {
           stopCluePolling();
+      if (typeof stopDiscreetSafariListening === "function") stopDiscreetSafariListening();
           return;
         }
 
@@ -3706,11 +3710,80 @@
       return null;
     }
 
+    let voiceRescueDesiredActive = false;
+    let voiceRescueBuffer = "";
+    let voiceRescueMediaStream = null;
+    let voiceRescueRecTimer = null;
+    let voiceRescueActiveRecorder = null;
+
+    async function transcribeRescueBlob(blob, mimeType) {
+      try {
+        const res = await fetch("/api/transcribe", {
+          method: "POST",
+          headers: { "Content-Type": mimeType || "audio/mp4" },
+          body: blob
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const txt = (data && data.text) ? String(data.text).trim() : "";
+        if (!txt) return;
+        voiceRescueBuffer = (voiceRescueBuffer + " " + txt).trim().slice(-280);
+        handleDiscreetVoiceMatch(voiceRescueBuffer);
+      } catch (_) {}
+    }
+
+    async function startMediaRecorderRescue() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+        if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
+        return;
+      }
+      try {
+        voiceRescueMediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        isSafariVoiceListening = true;
+        const mime = MediaRecorder.isTypeSupported("audio/mp4")
+          ? "audio/mp4"
+          : (MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "");
+
+        const runChunk = () => {
+          if (!voiceRescueDesiredActive || !voiceRescueMediaStream) return;
+          try {
+            const rec = mime ? new MediaRecorder(voiceRescueMediaStream, { mimeType: mime }) : new MediaRecorder(voiceRescueMediaStream);
+            voiceRescueActiveRecorder = rec;
+            const chunks = [];
+            rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+            rec.onstop = () => {
+              if (chunks.length > 0) {
+                const fullBlob = new Blob(chunks, { type: rec.mimeType || mime || "audio/mp4" });
+                if (fullBlob.size >= 500) transcribeRescueBlob(fullBlob, fullBlob.type);
+              }
+              if (voiceRescueDesiredActive) runChunk();
+            };
+            rec.start();
+            clearTimeout(voiceRescueRecTimer);
+            voiceRescueRecTimer = setTimeout(() => {
+              if (rec.state === "recording") {
+                try { rec.stop(); } catch (_) {}
+              }
+            }, 2400);
+          } catch (_) {}
+        };
+        runChunk();
+      } catch (err) {
+        isSafariVoiceListening = false;
+        voiceRescueDesiredActive = false;
+        if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
+      }
+    }
+
     function startDiscreetSafariListening() {
+      voiceRescueDesiredActive = true;
       if (isSafariVoiceListening) return;
 
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRecognition) return;
+      if (!SpeechRecognition) {
+        startMediaRecorderRescue();
+        return;
+      }
 
       try {
         if (safariSpeechRecognizer) {
@@ -3726,12 +3799,16 @@
         };
 
         safariSpeechRecognizer.onresult = (event) => {
-          let heard = "";
+          let latest = "";
           const startIdx = Math.max(0, event.results.length - 6);
           for (let i = startIdx; i < event.results.length; ++i) {
-            heard += " " + event.results[i][0].transcript;
+            latest += " " + event.results[i][0].transcript;
           }
-          handleDiscreetVoiceMatch(heard.trim());
+          const combined = (voiceRescueBuffer + " " + latest).trim().slice(-320);
+          if (event.results[event.results.length - 1] && event.results[event.results.length - 1].isFinal) {
+            voiceRescueBuffer = (voiceRescueBuffer + " " + event.results[event.results.length - 1][0].transcript).trim().slice(-200);
+          }
+          handleDiscreetVoiceMatch(combined);
         };
 
         safariSpeechRecognizer.onerror = () => {
@@ -3740,15 +3817,34 @@
 
         safariSpeechRecognizer.onend = () => {
           isSafariVoiceListening = false;
+          if (voiceRescueDesiredActive) {
+            setTimeout(() => {
+              if (voiceRescueDesiredActive && !isSafariVoiceListening) {
+                startDiscreetSafariListening();
+              }
+            }, 180);
+          }
         };
 
         safariSpeechRecognizer.start();
       } catch (err) {
         console.error("Discreet speech start failed:", err);
+        startMediaRecorderRescue();
       }
     }
 
     function stopDiscreetSafariListening() {
+      voiceRescueDesiredActive = false;
+      voiceRescueBuffer = "";
+      clearTimeout(voiceRescueRecTimer);
+      if (voiceRescueActiveRecorder && voiceRescueActiveRecorder.state === "recording") {
+        try { voiceRescueActiveRecorder.stop(); } catch (_) {}
+      }
+      voiceRescueActiveRecorder = null;
+      if (voiceRescueMediaStream) {
+        try { voiceRescueMediaStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+        voiceRescueMediaStream = null;
+      }
       if (safariSpeechRecognizer) {
         try { safariSpeechRecognizer.stop(); } catch (_) {}
       }
