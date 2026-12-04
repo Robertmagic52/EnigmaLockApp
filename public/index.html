@@ -2143,6 +2143,7 @@
       }
 
       if (matches && matches.length > 0) {
+        if (typeof stopDiscreetSafariListening === "function") stopDiscreetSafariListening();
         localStorage.setItem("enigma_last_words", JSON.stringify(matches));
         localStorage.setItem("enigma_last_category", activeCategory);
         localStorage.setItem("enigma_last_code", code);
@@ -3687,6 +3688,7 @@
         if (i) { i.classList.add("shake"); setTimeout(() => i.classList.remove("shake"), 320); }
         return;
       }
+      if (typeof stopDiscreetSafariListening === "function") stopDiscreetSafariListening();
       googleCurrentMatches = [...matches];
       currentCandidateWords = [...matches];
       localStorage.setItem("enigma_last_words", JSON.stringify(matches));
@@ -4099,7 +4101,7 @@
       if (cipherCode && !(cipherCode === lastVoiceCipherCode && (Date.now() - lastVoiceCipherTs < 4000))) {
         lastVoiceCipherCode = cipherCode;
         lastVoiceCipherTs = Date.now();
-        voiceRescueBuffer = "";
+        stopDiscreetSafariListening();
         const code6 = cipherCode.length === 4
           ? (cipherCode[0] + cipherCode[1] + cipherCode[2] + "00" + cipherCode[3])
           : cipherCode.slice(0, 6);
