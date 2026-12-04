@@ -2804,7 +2804,8 @@
         let sx = 0, sy = 0, st = 0, tracking = false;
 
         el.addEventListener("touchstart", (e) => {
-          if (!(isUnlocked || landingMode === "google" || googleCoverActive)) return;
+          const micActive = !!(isSafariVoiceListening || voiceRescueDelayTimer);
+          if (!(isUnlocked || landingMode === "google" || googleCoverActive || micActive)) return;
           if (document.body.classList.contains("in-notes")) return;
           if (settingsModal && settingsModal.classList.contains("show")) return;
           const menu = document.getElementById("googleModeMenu");
@@ -2819,7 +2820,8 @@
         el.addEventListener("touchend", (e) => {
           if (!tracking) return;
           tracking = false;
-          if (!(isUnlocked || landingMode === "google" || googleCoverActive)) return;
+          const micActive = !!(isSafariVoiceListening || voiceRescueDelayTimer);
+          if (!(isUnlocked || landingMode === "google" || googleCoverActive || micActive)) return;
           if (document.body.classList.contains("in-notes")) return;
           if (settingsModal && settingsModal.classList.contains("show")) return;
           if (Date.now() - st > 900) return;
@@ -2831,9 +2833,20 @@
           const absY = Math.abs(dy);
           if (Math.max(absX, absY) < 38) return;
           if (absX > absY) {
-            if (usesAnagram()) applyAnagramSwipe(dx > 0 ? "yes" : "no");
+            if ((isUnlocked || landingMode === "google" || googleCoverActive) && usesAnagram()) {
+              applyAnagramSwipe(dx > 0 ? "yes" : "no");
+            }
           } else if (dy > 0) {
-            if (usesAnagram()) applyAnagramSwipe("undo");
+            if (micActive && typeof stopDiscreetSafariListening === "function") {
+              stopDiscreetSafariListening();
+              if (window.Aura && window.Aura.haptic) {
+                try { Aura.haptic("selection"); } catch (_) {}
+              } else if (navigator.vibrate) {
+                navigator.vibrate(20);
+              }
+            } else if ((isUnlocked || landingMode === "google" || googleCoverActive) && usesAnagram()) {
+              applyAnagramSwipe("undo");
+            }
           } else if (dy < 0 && typeof scheduleVoiceRescueStart === "function") {
             scheduleVoiceRescueStart(false);
             if (window.Aura && window.Aura.haptic) {
@@ -2847,6 +2860,7 @@
 
       attachAnagramSwipeTarget(document.getElementById("homescreenView"));
       attachAnagramSwipeTarget(document.getElementById("googleView"));
+      attachAnagramSwipeTarget(document.getElementById("lockscreenWrapper"));
     })();
 
     function handleAppSlotClick(slotNum) {
