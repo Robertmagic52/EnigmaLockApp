@@ -1283,6 +1283,28 @@
       </div>
     </div>
 
+    <!-- Notes Reveal Target Section -->
+    <div class="settings-section">
+      <div class="settings-section-title">Notes Reveal Target</div>
+      <p style="font-size: 13px; color: #8e8e93; line-height: 1.4; margin-bottom: 8px;">
+        When Notes reveal mode is active (right-edge double-tap), choose Fake Notes or a brand-new note in real Apple Notes:
+      </p>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+        <button class="cat-pill-btn" id="notesTargetBtnFake" onclick="setNotesTarget('fake')">Fake Notes (Hold to Peek)</button>
+        <button class="cat-pill-btn" id="notesTargetBtnApple" onclick="setNotesTarget('apple')">Real Apple Notes (Shortcut)</button>
+      </div>
+      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px;">
+        <input id="appleNotesShortcutIn" type="text" placeholder="Enigma Note" oninput="saveAppleNotesShortcut(this.value)" style="flex:1; background:rgba(255,255,255,0.08); color:#fff; border:1px solid rgba(255,255,255,0.16); border-radius:8px; padding:8px 10px; font-size:13px;">
+        <button class="cat-pill-btn" onclick="launchRealAppleNotes('Watch')">Test</button>
+      </div>
+      <div style="background: rgba(255,255,255,0.05); padding: 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); font-size: 12px; line-height: 1.5; color: #aeaeb2;">
+        <strong style="color:#fff;">2-Step Apple Shortcut Setup:</strong><br>
+        1. Create a Shortcut with the name above (default <code>Enigma Note</code>)<br>
+        2. Add <strong>Create Note</strong> with <strong>Shortcut Input</strong> (turn <em>Show Compose Sheet</em> off)<br>
+        3. Add <strong>Open Note</strong> (using the created <em>Note</em>)
+      </div>
+    </div>
+
     <!-- Wallpaper Uploads (Lockscreen & Homescreen) -->
     <div class="settings-section">
       <div class="settings-section-title">1. Lock Screen Wallpaper</div>
@@ -1486,9 +1508,39 @@
     setupSideToggleZones();
 
     let branchingMode = localStorage.getItem("enigma_branching_mode") || "ouija";
+    let notesTarget = localStorage.getItem("enigma_notes_target") || "fake";
+    let appleNotesShortcut = localStorage.getItem("enigma_apple_notes_shortcut") || "Enigma Note";
     let anagramHistory = [];
     let anagramAskedLetters = [];
     let currentAnagramLetter = null;
+
+    function setNotesTarget(target) {
+      notesTarget = (target === "apple") ? "apple" : "fake";
+      localStorage.setItem("enigma_notes_target", notesTarget);
+      updateNotesTargetUI();
+    }
+
+    function saveAppleNotesShortcut(val) {
+      appleNotesShortcut = String(val || "").trim() || "Enigma Note";
+      localStorage.setItem("enigma_apple_notes_shortcut", appleNotesShortcut);
+    }
+
+    function updateNotesTargetUI() {
+      const btnFake = document.getElementById("notesTargetBtnFake");
+      const btnApple = document.getElementById("notesTargetBtnApple");
+      const inp = document.getElementById("appleNotesShortcutIn");
+      if (btnFake) btnFake.classList.toggle("selected", notesTarget !== "apple");
+      if (btnApple) btnApple.classList.toggle("selected", notesTarget === "apple");
+      if (inp && document.activeElement !== inp) inp.value = appleNotesShortcut;
+    }
+    updateNotesTargetUI();
+
+    function launchRealAppleNotes(word) {
+      const cleanWord = String(word || "").trim();
+      const name = (appleNotesShortcut || "Enigma Note").trim() || "Enigma Note";
+      const url = `shortcuts://run-shortcut?name=${encodeURIComponent(name)}&input=text&text=${encodeURIComponent(cleanWord)}`;
+      window.location.href = url;
+    }
 
     function setBranchingMode(mode) {
       branchingMode = (mode === "anagram") ? "anagram" : "ouija";
@@ -1804,7 +1856,11 @@
       } catch (e) {}
 
       if (revealMode === "notes") {
-        unlockToNotes([word]);
+        if (notesTarget === "apple") {
+          launchRealAppleNotes(word);
+        } else {
+          unlockToNotes([word]);
+        }
       } else {
         launchSafariForWord(word);
       }
