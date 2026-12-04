@@ -3766,16 +3766,30 @@
     }
 
     async function startMediaRecorderRescue() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+      const st = document.getElementById("voiceRescueStatusMsg");
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        isSafariVoiceListening = false;
+        voiceRescueDesiredActive = false;
+        if (st) st.textContent = "Error: getUserMedia not supported in this browser";
+        if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
+        return;
+      }
+      if (typeof MediaRecorder === "undefined") {
+        isSafariVoiceListening = false;
+        voiceRescueDesiredActive = false;
+        if (st) st.textContent = "Error: MediaRecorder not supported";
         if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
         return;
       }
       try {
+        if (st) st.textContent = "Requesting microphone...";
         voiceRescueMediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
         isSafariVoiceListening = true;
-        const mime = MediaRecorder.isTypeSupported("audio/mp4")
+        if (st) st.textContent = "Mic active! Say a word then \"" + (voiceRescueTrigger || "actually") + "\"";
+        const canCheck = typeof MediaRecorder.isTypeSupported === "function";
+        const mime = (canCheck && MediaRecorder.isTypeSupported("audio/mp4"))
           ? "audio/mp4"
-          : (MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "");
+          : ((canCheck && MediaRecorder.isTypeSupported("audio/webm")) ? "audio/webm" : "");
 
         const runChunk = () => {
           if (!voiceRescueDesiredActive || !voiceRescueMediaStream) return;
@@ -3798,12 +3812,15 @@
                 try { rec.stop(); } catch (_) {}
               }
             }, 2400);
-          } catch (_) {}
+          } catch (recErr) {
+            if (st) st.textContent = "Recorder error: " + (recErr && recErr.message ? recErr.message : recErr);
+          }
         };
         runChunk();
       } catch (err) {
         isSafariVoiceListening = false;
         voiceRescueDesiredActive = false;
+        if (st) st.textContent = "Mic error: " + ((err && err.name) ? err.name + " - " : "") + ((err && err.message) ? err.message : String(err));
         if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
       }
     }
