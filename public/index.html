@@ -3343,8 +3343,9 @@
           });
         }
       }
-      // Trending search suggestions are non-clickable cover rows so accidental taps never trigger anything.
-      if (kind !== "trend") {
+      // Trending search suggestions are non-clickable unless they are active Ouija branching rows or the final target row.
+      const isInteractiveTrend = (kind === "trend") && (shouldBold || (endTag && endTag.isYear));
+      if (kind !== "trend" || isInteractiveTrend) {
         let lastRowTap = 0;
         let lastEventTs = 0;
         function handleHintTap(e) {
@@ -3352,7 +3353,7 @@
           if (now - lastEventTs < 80) return;
           lastEventTs = now;
           e.stopPropagation();
-          const requireDouble = usesAnagram() && currentCandidateWords && currentCandidateWords.length > 1;
+          const requireDouble = (kind !== "trend") && usesAnagram() && currentCandidateWords && currentCandidateWords.length > 1;
           if (requireDouble) {
             if (now - lastRowTap <= 350) {
               lastRowTap = 0;
@@ -3374,46 +3375,55 @@
       const list = document.getElementById("googleTrendingList");
       if (!list) return;
       list.innerHTML = "";
-      if (yearQuery) list.appendChild(makeRow(yearQuery, "trend", () => toggleGoogleHints(true), false));
+      if (yearQuery) {
+        const yearEndTag = Array.isArray(endTags) && endTags[0] ? Object.assign({}, endTags[0], { isYear: true }) : { isYear: true };
+        list.appendChild(makeRow(yearQuery, "trend", () => toggleGoogleHints(true), false, yearEndTag));
+      }
       queries.forEach((q, idx) => {
         // Only bold the specific items we are actually using for branching!
         const shouldBold = Array.isArray(boldItems) ? boldItems.includes(q) : !!boldItems;
-        const endTag = Array.isArray(endTags) ? endTags[idx] : null;
+        const endTag = (!yearQuery && Array.isArray(endTags)) ? endTags[idx] : null;
         list.appendChild(makeRow(q, "trend", () => handleTrendingClick(q), shouldBold, endTag));
       });
     }
 
     function handleTrendingClick(text) {
-      if (!googleCurrentMatches || googleCurrentMatches.length === 0) {
-        setGoogleNumMode(!googleNumMode);
-        return;
-      }
+      if (!googleCurrentMatches || googleCurrentMatches.length === 0) return;
       if (googleCurrentMatches.length > 0 && googleBranchingPos) {
         const letter = text.trim()[0].toUpperCase();
         const matched = googleCurrentMatches.filter(w => getLetterAtPos(w, googleBranchingPos) === letter);
+        if (matched.length === 0) return;
+        if (usesAnagram()) {
+          anagramHistory.push({
+            words: [...currentCandidateWords],
+            askedLetters: [...anagramAskedLetters]
+          });
+        }
+        googleCurrentMatches = matched;
+        currentCandidateWords = [...matched];
+        localStorage.setItem("enigma_last_words", JSON.stringify(matched));
+        renderGoogleHints(matched);
         if (matched.length === 1) {
-          googleCurrentMatches = matched;
           googleBranchingPos = null;
           const target = matched[0].toLowerCase();
           renderGoogleTrending([target, ...DEFAULT_TRENDING_QUERIES], null, [target]);
           if (window.Aura && window.Aura.haptic) {
             try { Aura.haptic('selection'); } catch (_) {}
           }
+          if (usesAnagram()) {
+            setTimeout(() => launchSelectedReveal(matched[0]), 180);
+          }
           return;
         }
-        if (matched.length > 1) {
-          googleCurrentMatches = matched;
-          const nextPos = findBestOuijaPosition(matched);
-          googleBranchingPos = nextPos;
-          const letters = Array.from(new Set(matched.map(w => getLetterAtPos(w, nextPos)).filter(Boolean))).sort();
-          const activeQueries = letters.map(l => TRENDING_LEXICON_QUERIES[l] || (l.toLowerCase() + " news today"));
-          const list = [...activeQueries];
-          DEFAULT_TRENDING_QUERIES.slice(0, 3).forEach(q => { if (!list.includes(q)) list.push(q); });
-          renderGoogleTrending(list, YEAR_CUES[nextPos], activeQueries);
-          return;
+        syncGoogleCoverViewState(matched);
+        if (window.Aura && window.Aura.haptic) {
+          try { Aura.haptic('selection'); } catch (_) {}
         }
+        return;
       }
-      launchSafariForWord(text);
+      if (googleCurrentMatches.length === 1) {
+        launchSelectedReveal(googleCurrentMatches[0]);
+      }
     }
 
     function renderGoogleHints(words) {
