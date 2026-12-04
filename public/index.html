@@ -900,12 +900,13 @@
       -webkit-user-select: text;
       user-select: text;
     }
-    .google-view.theme-dark { background: #202124; color: #e8eaed; --g-icon: #e8eaed; --g-sub: #9aa0a6; --g-text: #bdc1c6; --g-line: #3c4043; --g-caret: #8ab4f8; --g-yes: #6dd58c; --g-no: #f28b82; }
-    .google-view.theme-light { background: #ffffff; color: #202124; --g-icon: #3c4043; --g-sub: #70757a; --g-text: #202124; --g-line: #dadce0; --g-caret: #1a73e8; --g-yes: #1e8e3e; --g-no: #d93025; }
-    .g-anagram-end { font-weight: 700; margin-left: 6px; letter-spacing: 0.3px; }
-    .g-anagram-end.main { color: var(--g-icon); }
-    .g-anagram-end.yes { color: var(--g-yes); }
-    .g-anagram-end.no { color: var(--g-no); }
+    .google-view.theme-dark { background: #202124; color: #e8eaed; --g-icon: #e8eaed; --g-sub: #9aa0a6; --g-text: #bdc1c6; --g-line: #3c4043; --g-caret: #8ab4f8; }
+    .google-view.theme-light { background: #ffffff; color: #202124; --g-icon: #3c4043; --g-sub: #70757a; --g-text: #202124; --g-line: #dadce0; --g-caret: #1a73e8; }
+    .g-anagram-end { font-weight: 500; margin-left: 8px; letter-spacing: 0.4px; color: inherit; }
+    .g-hints-anagram-top { display: flex; align-items: baseline; justify-content: center; gap: 18px; padding: 14px 16px 12px; border-bottom: 1px solid var(--g-line); }
+    .g-hints-anagram-top .hat-main { font-size: 34px; font-weight: 800; color: var(--g-icon); }
+    .g-hints-anagram-top .hat-yes { font-size: 26px; font-weight: 700; color: #30d158; }
+    .g-hints-anagram-top .hat-no { font-size: 26px; font-weight: 700; color: #ff453a; }
 
     .g-header {
       flex-shrink: 0;
@@ -2489,10 +2490,10 @@
       const noWords = words.filter(w => !String(w || "").toUpperCase().includes(pick.letter));
       const yesNext = getAnagramBranchPreview(yesWords, nextAsked);
       const noNext = getAnagramBranchPreview(noWords, nextAsked);
-      const tags = [{ text: pick.letter, cls: "main" }];
-      if (yesNext) tags.push({ text: yesNext.isWord ? yesNext.text.toLowerCase() : yesNext.text, cls: "yes" });
-      if (noNext) tags.push({ text: noNext.isWord ? noNext.text.toLowerCase() : noNext.text, cls: "no" });
-      return tags;
+      const parts = [pick.letter];
+      if (yesNext) parts.push(yesNext.isWord ? yesNext.text.toLowerCase() : yesNext.text);
+      if (noNext) parts.push(noNext.isWord ? noNext.text.toLowerCase() : noNext.text);
+      return [{ text: parts.join(" "), cls: "main" }];
     }
 
     function syncGoogleCoverViewState(words) {
@@ -3328,7 +3329,7 @@
       }
       if (endTag && endTag.text) {
         const sp = document.createElement("span");
-        sp.className = "g-anagram-end " + (endTag.cls || "main");
+        sp.className = "g-anagram-end";
         sp.textContent = endTag.text;
         lbl.appendChild(sp);
       }
@@ -3342,21 +3343,30 @@
           });
         }
       }
-      // Touching a search suggestion before code is entered toggles keypad and regular keyboard
-      let rowTapTime = 0;
-      function handleSuggestionTap(e) {
-        const now = Date.now();
-        if (now - rowTapTime < 400) return;
-        rowTapTime = now;
-        e.stopPropagation();
-        if ((!googleCurrentMatches || googleCurrentMatches.length === 0) && kind === "trend") {
-          setGoogleNumMode(!googleNumMode);
-          return;
+      // Trending search suggestions are non-clickable cover rows so accidental taps never trigger anything.
+      if (kind !== "trend") {
+        let lastRowTap = 0;
+        let lastEventTs = 0;
+        function handleHintTap(e) {
+          const now = Date.now();
+          if (now - lastEventTs < 80) return;
+          lastEventTs = now;
+          e.stopPropagation();
+          const requireDouble = usesAnagram() && currentCandidateWords && currentCandidateWords.length > 1;
+          if (requireDouble) {
+            if (now - lastRowTap <= 350) {
+              lastRowTap = 0;
+              onTap();
+            } else {
+              lastRowTap = now;
+            }
+            return;
+          }
+          onTap();
         }
-        onTap();
+        row.addEventListener("touchend", handleHintTap, { passive: true });
+        row.addEventListener("click", handleHintTap);
       }
-      row.addEventListener("touchstart", handleSuggestionTap, { passive: true });
-      row.addEventListener("click", handleSuggestionTap);
       return row;
     }
 
@@ -3410,8 +3420,25 @@
       const el = document.getElementById("googleHintsList");
       if (!el) return;
       el.innerHTML = "";
+      if (usesAnagram() && words && words.length > 1) {
+        const pick = pickBestAnagramLetter(words, anagramAskedLetters);
+        if (pick) {
+          const nextAsked = [...anagramAskedLetters, pick.letter];
+          const yesWords = words.filter(w => String(w || "").toUpperCase().includes(pick.letter));
+          const noWords = words.filter(w => !String(w || "").toUpperCase().includes(pick.letter));
+          const yesNext = getAnagramBranchPreview(yesWords, nextAsked);
+          const noNext = getAnagramBranchPreview(noWords, nextAsked);
+          const head = document.createElement("div");
+          head.className = "g-hints-anagram-top";
+          let h = `<span class="hat-main">${escapeAnagramHtml(pick.letter)}</span>`;
+          if (yesNext) h += `<span class="hat-yes">${escapeAnagramHtml(yesNext.text)}</span>`;
+          if (noNext) h += `<span class="hat-no">${escapeAnagramHtml(noNext.text)}</span>`;
+          head.innerHTML = h;
+          el.appendChild(head);
+        }
+      }
       // In the hints list, only bold the very first letter of the actual target words
-      words.forEach(w => el.appendChild(makeRow(w.toLowerCase(), "hint", () => launchSafariForWord(w), true)));
+      words.forEach(w => el.appendChild(makeRow(w.toLowerCase(), "hint", () => launchSelectedReveal(w), true)));
     }
 
     function toggleGoogleHints(forceShow) {
