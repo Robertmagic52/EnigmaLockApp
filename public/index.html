@@ -1224,19 +1224,18 @@
         <div class="guide-step">
           <strong>1. 6-Digit Code Formula:</strong><br>
           &bull; <strong>Digit 1</strong>: Length of word (3–9, 0=10, 1=11+)<br>
-          &bull; <strong>Digit 2</strong>: Position of 1st vowel (1–9)<br>
-          &bull; <strong>Digit 3</strong>: Position of 2nd vowel (or 0 if only 1 vowel)<br>
-          &bull; <strong>Digits 4 & 5</strong>: <code>0 0</code> (standard wildcards)<br>
+          &bull; <strong>Digits 2–5</strong>: Vowel positions in order (1–9); use <code>0</code> placeholders for any vowels you didn't get<br>
           &bull; <strong>Digit 6</strong>: First letter capital shape:<br>
           &nbsp;&nbsp;&bull; <code>1</code> = Straight lines only (A, E, F, H, I, K, L, M, N, T, V, W, X, Y, Z)<br>
           &nbsp;&nbsp;&bull; <code>2</code> = Straight + Curves (B, D, G, J, P, R, U)<br>
           &nbsp;&nbsp;&bull; <code>3</code> = Curves only (C, O, Q, S)<br>
-          &nbsp;&nbsp;&bull; <code>0</code> = Skip shape (matches all words of that length & vowels)
+          &nbsp;&nbsp;&bull; <code>0</code> = Skip shape (matches all words of that length &amp; vowels)
         </div>
         <div class="guide-step">
           <strong>2. Performance Examples:</strong><br>
-          &bull; <strong>SPOON</strong>: <code>5 3 4 0 0 3</code> (5 letters, vowels at 3 & 4, S is curved)<br>
-          &bull; <strong>LIGHTER</strong>: <code>7 2 6 0 0 1</code> (7 letters, vowels at 2 & 6, L is straight)<br>
+          &bull; <strong>TANGERINE</strong>: <code>9 2 5 7 9 1</code> (or <code>9 2 5 7 0 1</code> / <code>9 2 5 0 0 1</code>)<br>
+          &bull; <strong>SPOON</strong>: <code>5 3 4 0 0 3</code> (5 letters, vowels at 3 &amp; 4, S is curved)<br>
+          &bull; <strong>LIGHTER</strong>: <code>7 2 6 0 0 1</code> (7 letters, vowels at 2 &amp; 6, L is straight)<br>
           &bull; <strong>GLASS</strong>: <code>5 3 0 0 0 2</code> (5 letters, vowel at 3, G is mixed)
         </div>
         <div class="guide-step">
@@ -1845,11 +1844,88 @@
     /* ========================================================
        EVALUATE PASSCODE
        ======================================================== */
+    function getCategoryWordPool(cat) {
+      const cats = window.ENIGMA_DATA && window.ENIGMA_DATA.categories ? window.ENIGMA_DATA.categories : {};
+      if (cat && cat !== "all" && Array.isArray(cats[cat])) {
+        return cats[cat];
+      }
+      const seen = new Set();
+      const all = [];
+      Object.values(cats).forEach(list => {
+        if (!Array.isArray(list)) return;
+        list.forEach(w => {
+          const k = String(w || "").toLowerCase();
+          if (k && !seen.has(k)) {
+            seen.add(k);
+            all.push(w);
+          }
+        });
+      });
+      return all;
+    }
+
+    function matchDynamicPasscode(code, cat) {
+      const str = String(code || "");
+      if (str.length !== 6) return [];
+      const lenDigit = str[0];
+      const vowelSlots = [str[1], str[2], str[3], str[4]].map(Number).filter(n => n > 0);
+      const shapeDigit = str[5];
+
+      function shapeOf(ch) {
+        if ("AEFHIKLMNTVWXYZ".includes(ch)) return "1";
+        if ("BDGJPRU".includes(ch)) return "2";
+        if ("COQS".includes(ch)) return "3";
+        return "1";
+      }
+
+      const runOnPool = (pool) => {
+        const prefixMatches = [];
+        const subsetMatches = [];
+        for (let i = 0; i < pool.length; i++) {
+          const raw = pool[i];
+          const w = String(raw || "").trim().toUpperCase().replace(/[^A-Z]/g, "");
+          if (!w) continue;
+          const L = w.length;
+          const lc = L < 10 ? String(L) : (L === 10 ? "0" : "1");
+          if (lc !== lenDigit) continue;
+          if (shapeDigit !== "0" && shapeOf(w[0]) !== shapeDigit) continue;
+
+          const vPos = [];
+          for (let j = 0; j < w.length; j++) {
+            if ("AEIOU".includes(w[j])) vPos.push(j + 1);
+          }
+
+          if (vowelSlots.length === 0) {
+            prefixMatches.push(raw);
+            continue;
+          }
+          if (vowelSlots.every((p, idx) => vPos[idx] === p)) {
+            prefixMatches.push(raw);
+          } else if (vowelSlots.every(p => vPos.includes(p))) {
+            subsetMatches.push(raw);
+          }
+        }
+        return prefixMatches.length > 0 ? prefixMatches : subsetMatches;
+      };
+
+      const primary = runOnPool(getCategoryWordPool(cat));
+      if (primary.length > 0) return primary;
+      if (cat && cat !== "all") return runOnPool(getCategoryWordPool("all"));
+      return [];
+    }
+
     function evaluatePasscode(code) {
       const db = window.ENIGMA_DATA ? window.ENIGMA_DATA.database : {};
+      const hasExtraVowels = code.length === 6 && (code[3] !== "0" || code[4] !== "0");
 
-      // Exact shape match only - do not skip first letter shape
-      let matches = db[`${activeCategory}:${code}`] || db[`all:${code}`];
+      // Support 3rd & 4th vowel positions dynamically (and fallback if fewer vowels entered with 0 placeholders)
+      let matches = hasExtraVowels
+        ? matchDynamicPasscode(code, activeCategory)
+        : (db[`${activeCategory}:${code}`] || db[`all:${code}`]);
+
+      if (!matches || matches.length === 0) {
+        matches = matchDynamicPasscode(code, activeCategory);
+      }
 
       if (matches && matches.length > 0) {
         localStorage.setItem("enigma_last_words", JSON.stringify(matches));
@@ -2984,10 +3060,12 @@
         if ("COQS".includes(ch)) return "3";
         return "1";
       }
-      const v1 = vPos.length > 0 ? String(vPos[0]) : "0";
-      const v2 = vPos.length > 1 ? String(vPos[1]) : "0";
+      const v1 = vPos.length > 0 && vPos[0] <= 9 ? String(vPos[0]) : "0";
+      const v2 = vPos.length > 1 && vPos[1] <= 9 ? String(vPos[1]) : "0";
+      const v3 = vPos.length > 2 && vPos[2] <= 9 ? String(vPos[2]) : "0";
+      const v4 = vPos.length > 3 && vPos[3] <= 9 ? String(vPos[3]) : "0";
       const sh = shapeOf(w[0]);
-      return `${lenCode}${v1}${v2}00${sh}`;
+      return `${lenCode}${v1}${v2}${v3}${v4}${sh}`;
     }
 
     function updateCalculator(val) {
