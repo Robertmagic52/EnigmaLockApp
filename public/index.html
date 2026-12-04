@@ -1921,6 +1921,13 @@
           if (apBox) apBox.style.display = "none";
           bottomLettersStrip.style.display = "none";
           clearOuijaDots();
+          if (branchingMode === "anagram" && words.length === 1) {
+            setTimeout(() => {
+              if (isUnlocked && branchingMode === "anagram" && currentCandidateWords.length === 1) {
+                launchSelectedReveal(words[0]);
+              }
+            }, 220);
+          }
         }
       }, 180);
     }
@@ -2218,6 +2225,15 @@
         try { Aura.haptic("selection"); } catch (_) {}
       } else if (navigator.vibrate) {
         navigator.vibrate(25);
+      }
+
+      if (nextWords.length === 1) {
+        const finalWord = nextWords[0];
+        setTimeout(() => {
+          if (isUnlocked && branchingMode === "anagram" && currentCandidateWords.length === 1 && currentCandidateWords[0] === finalWord) {
+            launchSelectedReveal(finalWord);
+          }
+        }, 180);
       }
     }
 
